@@ -255,6 +255,50 @@ patch("swift/utils/swift_build_support/swift_build_support/products/wasmstdlib.p
 "the interop build has no test-support modules"),
 ])
 patch("swift/utils/swift_build_support/swift_build_support/products/wasmswiftsdk.py", [("        swift_flags = ['-sdk', wasi_sysroot, '-resource-dir',\n                       swift_resource_dir] + extra_swift_flags\n        c_flags = ['-resource-dir', clang_resource_dir]\n        cxx_flags = c_flags + ['-fno-exceptions']\n", "        swift_flags = ['-sdk', wasi_sysroot, '-resource-dir',\n                       swift_resource_dir] + extra_swift_flags\n        c_flags = ['-resource-dir', clang_resource_dir]\n        cxx_flags = c_flags + ['-fno-exceptions']\n        # libobjc-wasm: everything built against the interop stdlib must also\n        # compile with Objective-C interop on.\n        objc_runtime = os.environ.get('SWIFT_OBJC_WASM_RUNTIME')\n        if objc_runtime:\n            objc_include = os.path.join(objc_runtime, 'include')\n            swift_flags += ['-Xfrontend', '-enable-objc-interop',\n                            '-Xfrontend', '-disable-objc-attr-requires-foundation-module',\n                            '-I', objc_include, '-Xcc', '-I' + objc_include]\n            c_flags += ['-fobjc-runtime=ios-7.0', '-I' + objc_include]\n            cxx_flags += ['-fobjc-runtime=ios-7.0', '-I' + objc_include]\n", "SWIFT_OBJC_WASM_RUNTIME")])
+# build-script's SDK stage: with interop on, corelibs Foundation takes its _runtime(_ObjC)
+# paths (ObjCBool, Selector, NSZone from Apple's ObjectiveC) and does not compile against the
+# runtime's Foundation-lite. The interop SDK ships only swift-foundation's modules
+# (sdk/assemble-artifactbundle.sh), so build just those, for wasip1 only, and skip
+# XCTest, Swift Testing and the swift-sdk-generator run.
+patch("swift/utils/swift_build_support/swift_build_support/products/wasmswiftsdk.py", [
+("""        foundation.build_with_cmake([], self.args.build_variant, [],
+                                    prefer_native_toolchain=not self.args.build_runtime_with_host_compiler,
+                                    ignore_extra_cmake_options=True)
+""",
+"""        if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
+            # libobjc-wasm: swift-foundation's modules only (no corelibs Foundation).
+            foundation.build_with_cmake(
+                ['FoundationEssentials', 'FoundationInternationalization', '_FoundationCollections'],
+                self.args.build_variant, [],
+                prefer_native_toolchain=not self.args.build_runtime_with_host_compiler,
+                ignore_extra_cmake_options=True)
+            return
+        foundation.build_with_cmake([], self.args.build_variant, [],
+                                    prefer_native_toolchain=not self.args.build_runtime_with_host_compiler,
+                                    ignore_extra_cmake_options=True)
+""",
+"swift-foundation's modules only (no corelibs Foundation)"),
+("""        self._build_foundation(swift_host_triple, clang_multiarch_triple, has_pthread, wasi_sysroot)
+        # Build swift-testing
+""",
+"""        self._build_foundation(swift_host_triple, clang_multiarch_triple, has_pthread, wasi_sysroot)
+        if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
+            # libobjc-wasm: no XCTest or Swift Testing in the interop SDK.
+            return dest_dir
+        # Build swift-testing
+""",
+"no XCTest or Swift Testing in the interop SDK"),
+("""            if build_sdk:
+                target_packages.append((swift_host_triple, wasi_sysroot, package_path))
+""",
+"""            if build_sdk:
+                target_packages.append((swift_host_triple, wasi_sysroot, package_path))
+            if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
+                # libobjc-wasm: wasip1 only; sdk/assemble-artifactbundle.sh builds the bundle.
+                return
+""",
+"wasip1 only; sdk/assemble-artifactbundle.sh builds the bundle"),
+])
 # ---- wasm32 weak-reference marker and spare bits (runtime ABI constants) ----
 patch("swift/stdlib/public/SwiftShims/swift/shims/System.h", [
 ("#define SWIFT_ABI_WASM32_LEAST_VALID_POINTER 4096\n",
