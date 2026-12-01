@@ -364,9 +364,25 @@ patch("swift/lib/IRGen/GenMeta.cpp", [("""              S.add(llvm::ConstantInt:
               // an absolute table index (the runtime reads this symbolic
               // reference kind as a compact function pointer).
               S.addCompactFunctionReference(accessor);""", "libobjc-wasm: a function reference, which WebAssembly stores as")])
-patch("swift/lib/Sema/CSSimplify.cpp", [("""  // FIXME: The "hasClangNode" check here is a complete hack.
+# 0005: a metatype value may construct with an initializer written `@objc dynamic`.
+CSSIMPLIFY_STOCK = """  // FIXME: The "hasClangNode" check here is a complete hack.
   if (isNonFinalClass(instanceType) && !isStaticallyDerived &&
-      !init->hasClangNode() &&""", """  // FIXME: The "hasClangNode" check here is a complete hack.
+      !init->hasClangNode() &&"""
+CSSIMPLIFY_PATCHED = """  // FIXME: The "hasClangNode" check here is a complete hack.
+  // libobjc-wasm: an `@objc dynamic` initializer is sent as a message, as an
+  // imported Objective-C one is, so it reaches a subclass's override through
+  // any metatype; on wasm, where UIKit is Swift, accept it the same way. Only
+  // a written `dynamic` counts: an override of an imported initializer is
+  // implicitly dynamic, and Swift still asks it to be `required`.
+  auto *dynamicAttr = init->getAttrs().getAttribute<DynamicAttr>();
+  bool objcDispatchedInit =
+      cs.getASTContext().LangOpts.Target.isOSBinFormatWasm() &&
+      init->isObjC() && dynamicAttr && !dynamicAttr->isImplicit();
+  if (isNonFinalClass(instanceType) && !isStaticallyDerived &&
+      !init->hasClangNode() && !objcDispatchedInit &&"""
+# A checkout patched by the first version of 0005 (any ObjC-dispatched initializer, which
+# took overrides of imported initializers too) goes back to stock first.
+CSSIMPLIFY_FIRST = """  // FIXME: The "hasClangNode" check here is a complete hack.
   // libobjc-wasm: an `@objc dynamic` initializer is sent as a message, as an
   // imported Objective-C one is, so it reaches a subclass's override through
   // any metatype; on wasm, where UIKit is Swift, accept it the same way.
@@ -374,5 +390,12 @@ patch("swift/lib/Sema/CSSimplify.cpp", [("""  // FIXME: The "hasClangNode" check
       cs.getASTContext().LangOpts.Target.isOSBinFormatWasm() &&
       init->isObjC() && init->shouldUseObjCDispatch();
   if (isNonFinalClass(instanceType) && !isStaticallyDerived &&
-      !init->hasClangNode() && !objcDispatchedInit &&""", "libobjc-wasm: an `@objc dynamic` initializer is sent as a message")])
+      !init->hasClangNode() && !objcDispatchedInit &&"""
+_cs = os.path.join(root, "swift/lib/Sema/CSSimplify.cpp")
+_text = open(_cs).read()
+if CSSIMPLIFY_FIRST in _text:
+    open(_cs, "w").write(_text.replace(CSSIMPLIFY_FIRST, CSSIMPLIFY_STOCK, 1))
+    print("reverted the first 0005 in swift/lib/Sema/CSSimplify.cpp")
+patch("swift/lib/Sema/CSSimplify.cpp", [(CSSIMPLIFY_STOCK, CSSIMPLIFY_PATCHED,
+       "Only\n  // a written `dynamic` counts")])
 print("done")
