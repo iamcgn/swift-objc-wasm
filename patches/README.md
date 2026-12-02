@@ -12,6 +12,7 @@ same changes idempotently to a checkout made by `toolchain/checkout.sh`.
 | `swift/0003-build-script-macos-sysroot-override.patch` | swiftlang/swift | Host build against a chosen macOS SDK (`SWIFT_BUILD_MACOS_SYSROOT`) |
 | `swift/0004-irgen-opaque-accessor-compact-function-ref.patch` | swiftlang/swift | IRGen: the accessor of an opaque result type with `if #available` branches is referenced as a compact function pointer, as the runtime reads it (the stock code asserts on wasm and, without assertions, stores a relative offset to a function) |
 | `swift/0005-sema-metatype-objc-dynamic-init.patch` | swiftlang/swift | Sema: on wasm, constructing from a metatype value accepts an `@objc dynamic` initializer, which is sent as a message as an imported Objective-C one is (`View()` on a `UIView`-constrained generic, with UIKit in Swift) |
+| `swift/0006-silgen-isolating-deinit-no-substitutions.patch` | swiftlang/swift | SILGen: an isolated deinit of a generic class calls the non-generic `swift_task_deinitOnExecutor` with no substitutions (the stock code passes the class's, which this toolchain's assertions build rejects: IceCubes' MediaUI) |
 
 ## Licensing
 

@@ -1,0 +1,37 @@
+From 92653ebc169e35883156b927364284c148332ec0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 03:08:02 +0000
+Subject: [PATCH] SILGen: call swift_task_deinitOnExecutor with no
+ substitutions
+
+An isolated deinit of a generic class passed the class's forwarding
+substitution map to swift_task_deinitOnExecutor, which is not generic. An
+assertions build of the compiler then fails ApplyInstBase's check that an
+apply has substitutions exactly when its callee is generic (IceCubes'
+MediaUI: a MainActor-isolated NSObject subclass nested in a generic view).
+Release builds skip the check, so the emitted SIL is otherwise unchanged.
+---
+ lib/SILGen/SILGenDestructor.cpp | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/lib/SILGen/SILGenDestructor.cpp b/lib/SILGen/SILGenDestructor.cpp
+index fe5986b3..4a72b0ea 100644
+--- a/lib/SILGen/SILGenDestructor.cpp
++++ b/lib/SILGen/SILGenDestructor.cpp
+@@ -428,9 +428,10 @@ void SILGenFunction::emitIsolatingDestructor(DestructorDecl *dd) {
+     auto *flagsInst =
+         B.createIntegerLiteral(loc, wordTy, 0);
+ 
+-    // Schedule isolated execution
+-    B.createApply(loc, swiftDeinitOnExecutorFunc,
+-                  getForwardingSubstitutionMap(),
++    // Schedule isolated execution. libobjc-wasm: swift_task_deinitOnExecutor
++    // is not generic, so it takes no substitutions; a generic class's
++    // forwarding map fails the ApplyInst assertion in an assertions build.
++    B.createApply(loc, swiftDeinitOnExecutorFunc, SubstitutionMap(),
+                   {castedSelf, castedDeallocator, executor, flagsInst});
+   });
+ }
+-- 
+2.43.0
+
