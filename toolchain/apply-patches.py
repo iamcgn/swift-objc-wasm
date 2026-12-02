@@ -398,4 +398,14 @@ if CSSIMPLIFY_FIRST in _text:
     print("reverted the first 0005 in swift/lib/Sema/CSSimplify.cpp")
 patch("swift/lib/Sema/CSSimplify.cpp", [(CSSIMPLIFY_STOCK, CSSIMPLIFY_PATCHED,
        "Only\n  // a written `dynamic` counts")])
+# 0006: an isolated deinit of a generic class calls the non-generic swift_task_deinitOnExecutor
+# with no substitutions (an assertions build checks it).
+patch("swift/lib/SILGen/SILGenDestructor.cpp", [("""    // Schedule isolated execution
+    B.createApply(loc, swiftDeinitOnExecutorFunc,
+                  getForwardingSubstitutionMap(),
+                  {castedSelf, castedDeallocator, executor, flagsInst});""", """    // Schedule isolated execution. libobjc-wasm: swift_task_deinitOnExecutor
+    // is not generic, so it takes no substitutions; a generic class's
+    // forwarding map fails the ApplyInst assertion in an assertions build.
+    B.createApply(loc, swiftDeinitOnExecutorFunc, SubstitutionMap(),
+                  {castedSelf, castedDeallocator, executor, flagsInst});""", "libobjc-wasm: swift_task_deinitOnExecutor")])
 print("done")
