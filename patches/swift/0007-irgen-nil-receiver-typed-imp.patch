@@ -1,0 +1,112 @@
+From ea00249bf60ad842d622224811c0b675d31fd681 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 19:52:16 +0000
+Subject: [PATCH] IRGen: on wasm, a message to nil calls a do-nothing IMP of
+ its own type
+
+WebAssembly traps on an indirect call whose callee's type differs from the
+call's. objc_msgLookup answers a nil receiver with the runtime's one nil IMP,
+id (id, SEL), so a nil send of any other type trapped ("function signature
+mismatch"). The optimizer removes the nil check of optional?.objcMethod(),
+so this reached SwiftUI-2048's release build. A send whose receiver may be nil
+now selects a linkonce_odr function of the message's own type that answers
+zero and zeroes an indirect result.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ lib/IRGen/GenObjC.cpp | 65 +++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 65 insertions(+)
+
+diff --git a/lib/IRGen/GenObjC.cpp b/lib/IRGen/GenObjC.cpp
+index af442109..4217c16a 100644
+--- a/lib/IRGen/GenObjC.cpp
++++ b/lib/IRGen/GenObjC.cpp
+@@ -19,6 +19,7 @@
+ #include "llvm/IR/DerivedTypes.h"
+ #include "llvm/IR/Module.h"
+ #include "llvm/IR/InlineAsm.h"
++#include "llvm/IR/IRBuilder.h"
+ 
+ #include "clang/AST/ASTContext.h"
+ #include "clang/AST/GlobalDecl.h"
+@@ -776,6 +777,64 @@ static llvm::FunctionType *getMsgSendSuperTy(IRGenModule &IGM,
+   return llvm::FunctionType::get(fnTy->getReturnType(), args, fnTy->isVarArg());
+ }
+ 
++/// libobjc-wasm: the IMP a message to nil calls, of the message's own type.
++///
++/// WebAssembly traps on an indirect call whose callee's type differs from the
++/// call's, so the runtime's one nil-receiver IMP (`id (id, SEL)`) cannot stand
++/// in for every message. A send whose receiver may be nil selects this
++/// do-nothing function instead, which answers zero (and zeroes an indirect
++/// result) as a message to nil does. The optimizer drops Swift's own nil check
++/// in `optional?.objcMethod()`, so any send can see a nil receiver.
++static llvm::Function *getObjCNilReceiverIMP(IRGenModule &IGM,
++                                             const Signature &sig) {
++  llvm::FunctionType *fnTy = sig.getType();
++  std::string printed;
++  {
++    llvm::raw_string_ostream os(printed);
++    fnTy->print(os);
++  }
++  // One function per LLVM type, named by the type itself so that every module
++  // agrees on it (linkonce_odr: the linker keeps one).
++  std::string name = "__swift_objc_wasm_nil_imp.";
++  for (unsigned char c : printed) {
++    if (llvm::isAlnum(c)) {
++      name += c;
++    } else {
++      name += '_';
++      name += llvm::hexdigit(c >> 4, /*LowerCase*/ true);
++      name += llvm::hexdigit(c & 15, /*LowerCase*/ true);
++    }
++  }
++  if (auto *existing = IGM.Module.getFunction(name))
++    return existing;
++
++  auto &ctx = IGM.getLLVMContext();
++  auto *fn = llvm::Function::Create(fnTy, llvm::GlobalValue::LinkOnceODRLinkage,
++                                    name, &IGM.Module);
++  fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
++  if (IGM.Triple.supportsCOMDAT())
++    fn->setComdat(IGM.Module.getOrInsertComdat(name));
++  fn->setCallingConv(sig.getCallingConv());
++  // The parameters keep their attributes (an sret's type); the result has none,
++  // as zero may not satisfy them.
++  fn->setAttributes(sig.getAttributes().removeRetAttributes(ctx));
++  fn->setDoesNotThrow();
++
++  llvm::IRBuilder<> b(llvm::BasicBlock::Create(ctx, "entry", fn));
++  for (auto &arg : fn->args()) {
++    if (!arg.hasStructRetAttr())
++      continue;
++    uint64_t size =
++        IGM.DataLayout.getTypeAllocSize(arg.getParamStructRetType());
++    b.CreateMemSet(&arg, b.getInt8(0), size, llvm::MaybeAlign(1));
++  }
++  if (fnTy->getReturnType()->isVoidTy())
++    b.CreateRetVoid();
++  else
++    b.CreateRet(llvm::Constant::getNullValue(fnTy->getReturnType()));
++  return fn;
++}
++
+ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+                                   const ObjCMethod &methodInfo,
+                                   llvm::Value *selfValue,
+@@ -874,6 +933,12 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+     }();
+     llvm::Value *imp =
+         IGF.Builder.CreateCall(lookup, {receiverValue, selectorValue});
++    // A super send's receiver is `self`; any other may be nil.
++    if (kind == ObjCMessageKind::Normal) {
++      llvm::Value *isNil = IGF.Builder.CreateIsNull(receiverValue);
++      imp = IGF.Builder.CreateSelect(
++          isNil, getObjCNilReceiverIMP(IGF.IGM, sig), imp);
++    }
+     auto impFn = FunctionPointer::createUnsigned(
+         FunctionPointer::Kind::Function, imp, sig, /*useSignature*/ true);
+     // The IMP takes the receiver itself, even for super sends.
+-- 
+2.43.0
+

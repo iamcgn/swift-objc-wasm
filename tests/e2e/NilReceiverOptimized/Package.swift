@@ -1,0 +1,9 @@
+// swift-tools-version: 6.2
+// swift-objc-wasm — Copyright 2026 Corey Earwood and the swift-objc-wasm contributors
+// SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
+import PackageDescription
+let package = Package(name: "NilReceiverOptimized", targets: [
+    // Optimized, as an app's release build is: the optimizer drops Swift's own nil check in
+    // `optional?.objcMethod()`, so the message itself reaches a nil receiver.
+    .executableTarget(name: "NilReceiverOptimized", swiftSettings: [.unsafeFlags(["-O"])]),
+])
