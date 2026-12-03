@@ -5,11 +5,10 @@
 // `id (id, SEL)`: SwiftUI-2048's release build trapped sending `viewWillLayoutSubviews()` (void)
 // through a weak view controller that was nil.
 import ObjectiveC
+import Quad
 
 var failures = 0
 func check(_ cond: Bool, _ what: String, line: Int = #line) { if !cond { print("FAIL \(line): \(what)"); failures += 1 } }
-
-struct Quad { var a: Double; var b: Double; var c: Double; var d: Double }
 
 class Controller: NSObject {
     var calls = 0
