@@ -71,10 +71,13 @@ CMake) before this project's `-enable-objc-interop`; the last one wins.
   only provides for literals and `UTF8String`.
 - Host toolset for macOS arm64 only. The toolset passes `-validate-tbd-against-ir=none`
   (TBDGen knows no Objective-C class symbols off Mach-O),
-  `-disable-objc-attr-requires-foundation-module`, and `-Xllvm
-  -type-lowering-disable-verification`: the compiler is built with assertions, and Swift
-  6.3.3's check of type lowerings in SILGen, which release compilers never run, aborts on some
-  app code (`verifyLexicalLowering`). The flag skips only that check.
+  `-disable-objc-attr-requires-foundation-module`, `-disable-ast-verifier` and `-Xllvm
+  -type-lowering-disable-verification`: the compiler is built with assertions, and two of Swift
+  6.3.3's self-checks, which release compilers never run, abort on some app code. The AST
+  verifier asks for closure discriminators a second time in The Composable Architecture
+  (`LocalDiscriminator is set multiple times`), and the check of type lowerings in SILGen fails
+  `verifyLexicalLowering`. Each flag skips only its check; the assertions build's other checks
+  stay on.
 
 ## Requirements to build
 
