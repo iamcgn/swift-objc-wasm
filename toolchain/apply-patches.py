@@ -456,7 +456,9 @@ static llvm::Function *getObjCNilReceiverIMP(IRGenModule &IGM,
   fn->setCallingConv(sig.getCallingConv());
   // The parameters keep their attributes (an sret's type); the result has none,
   // as zero may not satisfy them.
-  fn->setAttributes(sig.getAttributes().removeRetAttributes(ctx));
+  llvm::AttributeList attrs = sig.getAttributes();
+  fn->setAttributes(attrs.removeRetAttributes(
+      ctx, llvm::AttributeMask(attrs.getRetAttrs())));
   fn->setDoesNotThrow();
 
   llvm::IRBuilder<> b(llvm::BasicBlock::Create(ctx, "entry", fn));
@@ -487,4 +489,14 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,""", "static llvm::Function
     }
     auto impFn""", "isNil, getObjCNilReceiverIMP(IGF.IGM, sig)"),
 ])
+# A checkout patched by the first 0007 (its removeRetAttributes call does not compile against
+# LLVM 21) gets the corrected call.
+_go = os.path.join(root, "swift/lib/IRGen/GenObjC.cpp")
+_gtext = open(_go).read()
+_G7_FIRST = "  fn->setAttributes(sig.getAttributes().removeRetAttributes(ctx));"
+if _G7_FIRST in _gtext:
+    open(_go, "w").write(_gtext.replace(_G7_FIRST, """  llvm::AttributeList attrs = sig.getAttributes();
+  fn->setAttributes(attrs.removeRetAttributes(
+      ctx, llvm::AttributeMask(attrs.getRetAttrs())));""", 1))
+    print("corrected the first 0007 in swift/lib/IRGen/GenObjC.cpp")
 print("done")

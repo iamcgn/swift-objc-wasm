@@ -1,4 +1,4 @@
-From ea00249bf60ad842d622224811c0b675d31fd681 Mon Sep 17 00:00:00 2001
+From 5b39901455e873d9eeb1901c378e37efb32cb72c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 3 Dec 2026 19:52:16 +0000
 Subject: [PATCH] IRGen: on wasm, a message to nil calls a do-nothing IMP of
@@ -14,11 +14,11 @@ zero and zeroes an indirect result.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- lib/IRGen/GenObjC.cpp | 65 +++++++++++++++++++++++++++++++++++++++++++
- 1 file changed, 65 insertions(+)
+ lib/IRGen/GenObjC.cpp | 67 +++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 67 insertions(+)
 
 diff --git a/lib/IRGen/GenObjC.cpp b/lib/IRGen/GenObjC.cpp
-index af442109..4217c16a 100644
+index af442109..8e657479 100644
 --- a/lib/IRGen/GenObjC.cpp
 +++ b/lib/IRGen/GenObjC.cpp
 @@ -19,6 +19,7 @@
@@ -29,7 +29,7 @@ index af442109..4217c16a 100644
  
  #include "clang/AST/ASTContext.h"
  #include "clang/AST/GlobalDecl.h"
-@@ -776,6 +777,64 @@ static llvm::FunctionType *getMsgSendSuperTy(IRGenModule &IGM,
+@@ -776,6 +777,66 @@ static llvm::FunctionType *getMsgSendSuperTy(IRGenModule &IGM,
    return llvm::FunctionType::get(fnTy->getReturnType(), args, fnTy->isVarArg());
  }
  
@@ -73,7 +73,9 @@ index af442109..4217c16a 100644
 +  fn->setCallingConv(sig.getCallingConv());
 +  // The parameters keep their attributes (an sret's type); the result has none,
 +  // as zero may not satisfy them.
-+  fn->setAttributes(sig.getAttributes().removeRetAttributes(ctx));
++  llvm::AttributeList attrs = sig.getAttributes();
++  fn->setAttributes(attrs.removeRetAttributes(
++      ctx, llvm::AttributeMask(attrs.getRetAttrs())));
 +  fn->setDoesNotThrow();
 +
 +  llvm::IRBuilder<> b(llvm::BasicBlock::Create(ctx, "entry", fn));
@@ -94,7 +96,7 @@ index af442109..4217c16a 100644
  Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
                                    const ObjCMethod &methodInfo,
                                    llvm::Value *selfValue,
-@@ -874,6 +933,12 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+@@ -874,6 +935,12 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
      }();
      llvm::Value *imp =
          IGF.Builder.CreateCall(lookup, {receiverValue, selectorValue});
