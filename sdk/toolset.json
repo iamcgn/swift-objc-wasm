@@ -11,6 +11,8 @@
       "-validate-tbd-against-ir=none",
       "-Xfrontend",
       "-disable-objc-attr-requires-foundation-module",
+      "-Xfrontend",
+      "-disable-ast-verifier",
       "-Xllvm",
       "-type-lowering-disable-verification"
     ]
