@@ -408,4 +408,108 @@ patch("swift/lib/SILGen/SILGenDestructor.cpp", [("""    // Schedule isolated exe
     // forwarding map fails the ApplyInst assertion in an assertions build.
     B.createApply(loc, swiftDeinitOnExecutorFunc, SubstitutionMap(),
                   {castedSelf, castedDeallocator, executor, flagsInst});""", "libobjc-wasm: swift_task_deinitOnExecutor")])
+# 0007: on wasm, a message to a receiver that may be nil selects a do-nothing IMP of the
+# message's own type (WebAssembly traps on an indirect call of another type; the runtime's one
+# nil IMP is id (id, SEL)). After the 0001 edits above, which add the lookup.
+patch("swift/lib/IRGen/GenObjC.cpp", [
+("""#include "llvm/IR/InlineAsm.h"
+""", """#include "llvm/IR/InlineAsm.h"
+#include "llvm/IR/IRBuilder.h"
+""", '#include "llvm/IR/IRBuilder.h"'),
+("""#include "llvm/IR/InlineAsm.h"
+#include "llvm/IR/IRBuilder.h"
+""", """#include "llvm/IR/InlineAsm.h"
+#include "llvm/IR/AttributeMask.h"
+#include "llvm/IR/IRBuilder.h"
+""", '#include "llvm/IR/AttributeMask.h"'),
+("""Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,""", """/// libobjc-wasm: the IMP a message to nil calls, of the message's own type.
+///
+/// WebAssembly traps on an indirect call whose callee's type differs from the
+/// call's, so the runtime's one nil-receiver IMP (`id (id, SEL)`) cannot stand
+/// in for every message. A send whose receiver may be nil selects this
+/// do-nothing function instead, which answers zero (and zeroes an indirect
+/// result) as a message to nil does. The optimizer drops Swift's own nil check
+/// in `optional?.objcMethod()`, so any send can see a nil receiver.
+static llvm::Function *getObjCNilReceiverIMP(IRGenModule &IGM,
+                                             const Signature &sig) {
+  llvm::FunctionType *fnTy = sig.getType();
+  std::string printed;
+  {
+    llvm::raw_string_ostream os(printed);
+    fnTy->print(os);
+  }
+  // One function per LLVM type, named by the type itself so that every module
+  // agrees on it (linkonce_odr: the linker keeps one).
+  std::string name = "__swift_objc_wasm_nil_imp.";
+  for (unsigned char c : printed) {
+    if (llvm::isAlnum(c)) {
+      name += c;
+    } else {
+      name += '_';
+      name += llvm::hexdigit(c >> 4, /*LowerCase*/ true);
+      name += llvm::hexdigit(c & 15, /*LowerCase*/ true);
+    }
+  }
+  if (auto *existing = IGM.Module.getFunction(name))
+    return existing;
+
+  auto &ctx = IGM.getLLVMContext();
+  auto *fn = llvm::Function::Create(fnTy, llvm::GlobalValue::LinkOnceODRLinkage,
+                                    name, &IGM.Module);
+  fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
+  if (IGM.Triple.supportsCOMDAT())
+    fn->setComdat(IGM.Module.getOrInsertComdat(name));
+  fn->setCallingConv(sig.getCallingConv());
+  // The parameters keep their attributes (an sret's type); the result has none,
+  // as zero may not satisfy them.
+  llvm::AttributeList attrs = sig.getAttributes();
+  fn->setAttributes(attrs.removeRetAttributes(
+      ctx, llvm::AttributeMask(attrs.getRetAttrs())));
+  fn->setDoesNotThrow();
+
+  llvm::IRBuilder<> b(llvm::BasicBlock::Create(ctx, "entry", fn));
+  for (auto &arg : fn->args()) {
+    if (!arg.hasStructRetAttr())
+      continue;
+    uint64_t size = IGM.DataLayout.getTypeAllocSize(arg.getParamStructRetType())
+                        .getFixedValue();
+    b.CreateMemSet(&arg, b.getInt8(0), size, llvm::MaybeAlign(1));
+  }
+  if (fnTy->getReturnType()->isVoidTy())
+    b.CreateRetVoid();
+  else
+    b.CreateRet(llvm::Constant::getNullValue(fnTy->getReturnType()));
+  return fn;
+}
+
+Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,""", "static llvm::Function *getObjCNilReceiverIMP("),
+("""    llvm::Value *imp =
+        IGF.Builder.CreateCall(lookup, {receiverValue, selectorValue});
+    auto impFn""", """    llvm::Value *imp =
+        IGF.Builder.CreateCall(lookup, {receiverValue, selectorValue});
+    // A super send's receiver is `self`; any other may be nil.
+    if (kind == ObjCMessageKind::Normal) {
+      llvm::Value *isNil = IGF.Builder.CreateIsNull(receiverValue);
+      imp = IGF.Builder.CreateSelect(
+          isNil, getObjCNilReceiverIMP(IGF.IGM, sig), imp);
+    }
+    auto impFn""", "isNil, getObjCNilReceiverIMP(IGF.IGM, sig)"),
+])
+# A checkout patched by the first 0007 (its removeRetAttributes call does not compile against
+# LLVM 21) gets the corrected call.
+_go = os.path.join(root, "swift/lib/IRGen/GenObjC.cpp")
+_gtext = open(_go).read()
+_G7_FIRST = "  fn->setAttributes(sig.getAttributes().removeRetAttributes(ctx));"
+if _G7_FIRST in _gtext:
+    open(_go, "w").write(_gtext.replace(_G7_FIRST, """  llvm::AttributeList attrs = sig.getAttributes();
+  fn->setAttributes(attrs.removeRetAttributes(
+      ctx, llvm::AttributeMask(attrs.getRetAttrs())));""", 1))
+    print("corrected the first 0007 in swift/lib/IRGen/GenObjC.cpp")
+_gtext = open(_go).read()
+_G7_SIZE = """    uint64_t size =
+        IGM.DataLayout.getTypeAllocSize(arg.getParamStructRetType());"""
+if _G7_SIZE in _gtext:
+    open(_go, "w").write(_gtext.replace(_G7_SIZE, """    uint64_t size = IGM.DataLayout.getTypeAllocSize(arg.getParamStructRetType())
+                        .getFixedValue();""", 1))
+    print("corrected the sret size in swift/lib/IRGen/GenObjC.cpp")
 print("done")
