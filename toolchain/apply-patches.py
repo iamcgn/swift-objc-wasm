@@ -495,6 +495,65 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,""", "static llvm::Function
     }
     auto impFn""", "isNil, getObjCNilReceiverIMP(IGF.IGM, sig)"),
 ])
+# 0008: on wasm, a declaration obsoleted on iOS yields to one that is not (iOS availability is
+# inactive there, so PerceptionCore's Bindable, obsoleted in iOS 17, and SwiftUI's would be an
+# ambiguous reference: EhPanda).
+patch("swift/lib/AST/NameLookup.cpp", [
+("""      // If one declaration is available and the other is not, prefer the
+      // available one.
+      if (firstDecl->isUnavailable() != secondDecl->isUnavailable()) {
+        if (firstDecl->isUnavailable()) {
+          shadowed.insert(firstDecl);
+          break;
+        } else {
+          shadowed.insert(secondDecl);
+          continue;
+        }
+      }
+""", """      // If one declaration is available and the other is not, prefer the
+      // available one.
+      if (firstDecl->isUnavailable() != secondDecl->isUnavailable()) {
+        if (firstDecl->isUnavailable()) {
+          shadowed.insert(firstDecl);
+          break;
+        } else {
+          shadowed.insert(secondDecl);
+          continue;
+        }
+      }
+
+      // libobjc-wasm: an iOS app compiled for WebAssembly keeps its iOS
+      // availability attributes, but they are inactive there. A declaration
+      // obsoleted on iOS yields to one that is not: an app that names it
+      // unqualified deploys past the obsoleting version (on iOS the two would
+      // be ambiguous otherwise), so the other is the one it means.
+      if (ctx.LangOpts.Target.isOSWASI()) {
+        auto obsoletedOnIOS = [](const Decl *decl) {
+          for (auto attr : decl->getSemanticAvailableAttrs(
+                   /*includeInactive=*/true)) {
+            if (!attr.isPlatformSpecific() || !attr.getObsoleted())
+              continue;
+            auto platform = attr.getPlatform();
+            if (platform == PlatformKind::iOS ||
+                platform == PlatformKind::iOSApplicationExtension)
+              return true;
+          }
+          return false;
+        };
+        bool firstObsoleted = obsoletedOnIOS(firstDecl);
+        if (firstObsoleted != obsoletedOnIOS(secondDecl)) {
+          if (firstObsoleted) {
+            shadowed.insert(firstDecl);
+            break;
+          } else {
+            shadowed.insert(secondDecl);
+            continue;
+          }
+        }
+      }
+""", "auto obsoletedOnIOS = [](const Decl *decl)"),
+])
+
 # A checkout patched by the first 0007 (its removeRetAttributes call does not compile against
 # LLVM 21) gets the corrected call.
 _go = os.path.join(root, "swift/lib/IRGen/GenObjC.cpp")

@@ -14,6 +14,7 @@ same changes idempotently to a checkout made by `toolchain/checkout.sh`.
 | `swift/0005-sema-metatype-objc-dynamic-init.patch` | swiftlang/swift | Sema: on wasm, constructing from a metatype value accepts an `@objc dynamic` initializer, which is sent as a message as an imported Objective-C one is (`View()` on a `UIView`-constrained generic, with UIKit in Swift) |
 | `swift/0006-silgen-isolating-deinit-no-substitutions.patch` | swiftlang/swift | SILGen: an isolated deinit of a generic class calls the non-generic `swift_task_deinitOnExecutor` with no substitutions (the stock code passes the class's, which this toolchain's assertions build rejects: IceCubes' MediaUI) |
 | `swift/0007-irgen-nil-receiver-typed-imp.patch` | swiftlang/swift | IRGen: on wasm, a message whose receiver may be nil selects a do-nothing IMP of the message's own type, which answers zero (the runtime's one nil IMP is `id (id, SEL)`, and WebAssembly traps on an indirect call of another type: SwiftUI-2048's release build) |
+| `swift/0008-namelookup-wasm-ios-obsoleted-yields.patch` | swiftlang/swift | Name lookup: on wasm, a declaration obsoleted on iOS yields to one of the same name that is not, as it does on iOS past the obsoleting version (iOS availability is inactive on wasm: PerceptionCore's `Bindable` and SwiftUI's in EhPanda) |
 
 ## Licensing
 

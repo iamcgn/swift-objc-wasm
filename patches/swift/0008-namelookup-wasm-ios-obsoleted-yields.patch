@@ -1,0 +1,63 @@
+From 64a33810f68cb9e9e6ac4eeb161fb5a936e80b7d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 06:28:26 +0000
+Subject: [PATCH] NameLookup: on wasm, a declaration obsoleted on iOS yields to
+ one that is not
+
+An iOS app compiled for WebAssembly keeps its @available(iOS, ...)
+attributes, but they are inactive on wasm, so a type obsoleted on iOS
+(PerceptionCore's Bindable, obsoleted in iOS 17) and a type of the same
+name in another module (SwiftUI's Bindable) are an ambiguous unqualified
+reference there. On iOS the app compiles only because its deployment
+target is past the obsoleting version, where the obsoleted one is
+unavailable and yields to the other. Name lookup's shadowing rules now
+do the same on a WASI target: when two candidates differ only in that
+one is obsoleted on iOS, the obsoleted one is shadowed.
+---
+ lib/AST/NameLookup.cpp | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/lib/AST/NameLookup.cpp b/lib/AST/NameLookup.cpp
+index e24d2c4d..539bffdc 100644
+--- a/lib/AST/NameLookup.cpp
++++ b/lib/AST/NameLookup.cpp
+@@ -644,6 +644,36 @@ static void recordShadowedDeclsAfterTypeMatch(
+         }
+       }
+ 
++      // libobjc-wasm: an iOS app compiled for WebAssembly keeps its iOS
++      // availability attributes, but they are inactive there. A declaration
++      // obsoleted on iOS yields to one that is not: an app that names it
++      // unqualified deploys past the obsoleting version (on iOS the two would
++      // be ambiguous otherwise), so the other is the one it means.
++      if (ctx.LangOpts.Target.isOSWASI()) {
++        auto obsoletedOnIOS = [](const Decl *decl) {
++          for (auto attr : decl->getSemanticAvailableAttrs(
++                   /*includeInactive=*/true)) {
++            if (!attr.isPlatformSpecific() || !attr.getObsoleted())
++              continue;
++            auto platform = attr.getPlatform();
++            if (platform == PlatformKind::iOS ||
++                platform == PlatformKind::iOSApplicationExtension)
++              return true;
++          }
++          return false;
++        };
++        bool firstObsoleted = obsoletedOnIOS(firstDecl);
++        if (firstObsoleted != obsoletedOnIOS(secondDecl)) {
++          if (firstObsoleted) {
++            shadowed.insert(firstDecl);
++            break;
++          } else {
++            shadowed.insert(secondDecl);
++            continue;
++          }
++        }
++      }
++
+       // Don't apply module-shadowing rules to members of protocol types.
+       if (isa<ProtocolDecl>(firstDecl->getDeclContext()) ||
+           isa<ProtocolDecl>(secondDecl->getDeclContext()))
+-- 
+2.43.0
+
