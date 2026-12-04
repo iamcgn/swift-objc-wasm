@@ -1,0 +1,87 @@
+From 1ac4dd313c2e4f758ca73f98cfdc83749f8943ad Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 19:11:54 +0000
+Subject: [PATCH] AST, ClangImporter: on wasm, CGFloat may live in WebCGFloat
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ lib/AST/ASTContext.cpp           |  6 ++++++
+ lib/AST/Type.cpp                 |  5 ++++-
+ lib/ClangImporter/ImportDecl.cpp | 12 ++++++++++++
+ 3 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/lib/AST/ASTContext.cpp b/lib/AST/ASTContext.cpp
+index ec1809a8..0ee119f4 100644
+--- a/lib/AST/ASTContext.cpp
++++ b/lib/AST/ASTContext.cpp
+@@ -6415,6 +6415,11 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+       addTrivial(Id_CGFloat, coreFoundation);
+     }
+ 
++    // libobjc-wasm: CGFloat's home on WebAssembly.
++    if (auto webCGFloat = getLoadedModule(getIdentifier("WebCGFloat"))) {
++      addTrivial(Id_CGFloat, webCGFloat);
++    }
++
+     // Pull SIMD types of size 2...4 from the SIMD module, if it exists.
+     if (auto simd = getLoadedModule(Id_simd)) {
+ #define MAP_SIMD_TYPE(BASENAME, _, __)                                  \
+@@ -6462,6 +6467,7 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+   conditionallyAddTrivial(nominal, getSwiftId(KnownFoundationEntity::NSZone), Id_ObjectiveC, true);
+   conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreGraphics"));
+   conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreFoundation"));
++  conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));
+ #define MAP_SIMD_TYPE(BASENAME, _, __)                                         \
+   {                                                                            \
+     char name[] = #BASENAME "0";                                               \
+diff --git a/lib/AST/Type.cpp b/lib/AST/Type.cpp
+index 82da1db0..de920f40 100644
+--- a/lib/AST/Type.cpp
++++ b/lib/AST/Type.cpp
+@@ -1300,9 +1300,12 @@ bool TypeBase::isCGFloat() {
+   auto *module = DC->getParentModule();
+   // On macOS `CGFloat` is part of a `CoreGraphics` module,
+   // but on Linux it could be found in `Foundation`.
++  // libobjc-wasm: on WebAssembly it lives in `WebCGFloat`, the bottom module
++  // that the CoreGraphics and Foundation stand-ins build on.
+   return (module->getName().is("CoreGraphics") ||
+           module->getName().is("Foundation")   ||
+-          module->getName().is("CoreFoundation")) &&
++          module->getName().is("CoreFoundation") ||
++          module->getName().is("WebCGFloat")) &&
+          NTD->getName().is("CGFloat");
+ }
+ 
+diff --git a/lib/ClangImporter/ImportDecl.cpp b/lib/ClangImporter/ImportDecl.cpp
+index f1dd4395..dc7bb9e1 100644
+--- a/lib/ClangImporter/ImportDecl.cpp
++++ b/lib/ClangImporter/ImportDecl.cpp
+@@ -450,6 +450,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
+   else
+     M = Impl.getNamedModule(SwiftModuleName);
+ 
++  // libobjc-wasm: on WebAssembly, CGFloat lives in WebCGFloat, which sits below
++  // the CoreGraphics stand-in, so a C header there may use CGFloat before any
++  // CoreGraphics module is loaded.
++  if (!M && CTypeKind == MappedCTypeKind::CGFloat)
++    M = Impl.getNamedModule("WebCGFloat");
++
+   if (!M) {
+     // User did not import the library module that contains the type we want to
+     // substitute.
+@@ -465,6 +471,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
+     SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
+   }
+ 
++  if (!SwiftType && CTypeKind == MappedCTypeKind::CGFloat) {
++    // libobjc-wasm: on WebAssembly, look for CGFloat in WebCGFloat.
++    M = Impl.getNamedModule("WebCGFloat");
++    SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
++  }
++
+   if (!SwiftType && !CanBeMissing) {
+     // The required type is not defined in the standard library.
+     // The required type is not defined in the library, or the user has not
+-- 
+2.43.0
+
