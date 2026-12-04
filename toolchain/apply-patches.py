@@ -554,6 +554,23 @@ patch("swift/lib/AST/NameLookup.cpp", [
 """, "auto obsoletedOnIOS = [](const Decl *decl)"),
 ])
 
+# 0009: on wasm, an @IBAction takes zero to two parameters, as on iOS (the macOS rule of exactly
+# one rejected Clendar's `@IBAction func pressed()`).
+patch("swift/lib/Sema/TypeCheckAttr.cpp", [
+("""static bool isRelaxedIBAction(ASTContext &ctx) {
+  if (ctx.LangOpts.Target.isXROS())
+    return true;
+""", """static bool isRelaxedIBAction(ASTContext &ctx) {
+  if (ctx.LangOpts.Target.isXROS())
+    return true;
+
+  // libobjc-wasm: iOS apps compiled for WebAssembly keep their iOS action
+  // methods, which take zero, one or two parameters.
+  if (ctx.LangOpts.Target.isOSWASI())
+    return true;
+""", "iOS apps compiled for WebAssembly keep their iOS action"),
+])
+
 # A checkout patched by the first 0007 (its removeRetAttributes call does not compile against
 # LLVM 21) gets the corrected call.
 _go = os.path.join(root, "swift/lib/IRGen/GenObjC.cpp")
