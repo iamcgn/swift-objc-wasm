@@ -1,0 +1,29 @@
+From d546a196d9502685206bc73d551700314068eb72 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 14:17:58 +0000
+Subject: [PATCH] Sema: on wasm, an @IBAction takes zero to two parameters, as
+ on iOS
+
+---
+ lib/Sema/TypeCheckAttr.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/lib/Sema/TypeCheckAttr.cpp b/lib/Sema/TypeCheckAttr.cpp
+index 26dc5ee5..8193b851 100644
+--- a/lib/Sema/TypeCheckAttr.cpp
++++ b/lib/Sema/TypeCheckAttr.cpp
+@@ -860,6 +860,11 @@ static bool isRelaxedIBAction(ASTContext &ctx) {
+   if (ctx.LangOpts.Target.isXROS())
+     return true;
+ 
++  // libobjc-wasm: iOS apps compiled for WebAssembly keep their iOS action
++  // methods, which take zero, one or two parameters.
++  if (ctx.LangOpts.Target.isOSWASI())
++    return true;
++
+   return isiOS(ctx) || iswatchOS(ctx);
+ }
+ 
+-- 
+2.43.0
+
