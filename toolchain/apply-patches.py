@@ -571,6 +571,70 @@ patch("swift/lib/Sema/TypeCheckAttr.cpp", [
 """, "iOS apps compiled for WebAssembly keep their iOS action"),
 ])
 
+# 0010: on wasm, CGFloat may live in WebCGFloat, the bottom module below the CoreGraphics and
+# Foundation stand-ins, so Double and CGFloat convert implicitly (SE-0307), CGFloat is trivially
+# bridged, and a C `CGFloat` typedef imports as the Swift struct.
+patch("swift/lib/AST/Type.cpp", [
+("""  return (module->getName().is("CoreGraphics") ||
+          module->getName().is("Foundation")   ||
+          module->getName().is("CoreFoundation")) &&
+         NTD->getName().is("CGFloat");""", """  // libobjc-wasm: on WebAssembly it lives in `WebCGFloat`, the bottom module
+  // that the CoreGraphics and Foundation stand-ins build on.
+  return (module->getName().is("CoreGraphics") ||
+          module->getName().is("Foundation")   ||
+          module->getName().is("CoreFoundation") ||
+          module->getName().is("WebCGFloat")) &&
+         NTD->getName().is("CGFloat");""", "it lives in `WebCGFloat`, the bottom module"),
+])
+patch("swift/lib/AST/ASTContext.cpp", [
+("""    if (auto coreFoundation = getLoadedModule(getIdentifier("CoreFoundation"))) {
+      addTrivial(Id_CGFloat, coreFoundation);
+    }
+""", """    if (auto coreFoundation = getLoadedModule(getIdentifier("CoreFoundation"))) {
+      addTrivial(Id_CGFloat, coreFoundation);
+    }
+
+    // libobjc-wasm: CGFloat's home on WebAssembly.
+    if (auto webCGFloat = getLoadedModule(getIdentifier("WebCGFloat"))) {
+      addTrivial(Id_CGFloat, webCGFloat);
+    }
+""", "libobjc-wasm: CGFloat's home on WebAssembly."),
+("""  conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreFoundation"));
+""", """  conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreFoundation"));
+  conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));
+""", 'conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));'),
+])
+patch("swift/lib/ClangImporter/ImportDecl.cpp", [
+("""  if (!M) {
+    // User did not import the library module that contains the type we want to
+    // substitute.""", """  // libobjc-wasm: on WebAssembly, CGFloat lives in WebCGFloat, which sits below
+  // the CoreGraphics stand-in, so a C header there may use CGFloat before any
+  // CoreGraphics module is loaded.
+  if (!M && CTypeKind == MappedCTypeKind::CGFloat)
+    M = Impl.getNamedModule("WebCGFloat");
+
+  if (!M) {
+    // User did not import the library module that contains the type we want to
+    // substitute.""", "so a C header there may use CGFloat before any"),
+("""  if (!SwiftType && CTypeKind == MappedCTypeKind::CGFloat) {
+    // Look for CGFloat in CoreFoundation.
+    M = Impl.getNamedModule("CoreFoundation");
+    SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
+  }
+""", """  if (!SwiftType && CTypeKind == MappedCTypeKind::CGFloat) {
+    // Look for CGFloat in CoreFoundation.
+    M = Impl.getNamedModule("CoreFoundation");
+    SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
+  }
+
+  if (!SwiftType && CTypeKind == MappedCTypeKind::CGFloat) {
+    // libobjc-wasm: on WebAssembly, look for CGFloat in WebCGFloat.
+    M = Impl.getNamedModule("WebCGFloat");
+    SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
+  }
+""", "libobjc-wasm: on WebAssembly, look for CGFloat in WebCGFloat."),
+])
+
 # A checkout patched by the first 0007 (its removeRetAttributes call does not compile against
 # LLVM 21) gets the corrected call.
 _go = os.path.join(root, "swift/lib/IRGen/GenObjC.cpp")
