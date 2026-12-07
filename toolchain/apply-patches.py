@@ -662,6 +662,13 @@ patch("swift-driver/Utilities/build-script-helper.py", [
 """    # libobjc-wasm: allow pinning an older macOS SDK (xcrun --sdk ignores SDKROOT)
     args.sysroot = os.environ.get("SWIFT_BUILD_MACOS_SYSROOT") or call_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], verbose=args.verbose)
 """, "libobjc-wasm: allow pinning an older macOS SDK"),
+# The dependencies' CMake builds otherwise keep the sysroot their first configure cached.
+("""      base_cmake_flags.append('-DCMAKE_OSX_ARCHITECTURES=%s' % target.split('-')[0])
+""",
+"""      base_cmake_flags.append('-DCMAKE_OSX_ARCHITECTURES=%s' % target.split('-')[0])
+      if args.sysroot:  # libobjc-wasm: the pinned SDK for the CMake builds too
+        base_cmake_flags.append('-DCMAKE_OSX_SYSROOT=%s' % args.sysroot)
+""", "libobjc-wasm: the pinned SDK for the CMake builds too"),
 ])
 
 print("done")
