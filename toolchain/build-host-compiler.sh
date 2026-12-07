@@ -16,4 +16,16 @@ if [ -d "$early" ]; then
     grep -q "^CMAKE_OSX_SYSROOT:[A-Z]*=$MACOS_SDK\$" "$cache" || { echo "Reconfiguring $(dirname "$cache") for $MACOS_SDK"; rm -rf "$(dirname "$cache")"; }
   done
 fi
+# A CMake cache keeps the SDK path it found at first configure (swift's SWIFT_SDK_OSX_PATH and
+# SWIFT_COMPILER_SOURCES_SDK_FLAGS, for one). When Xcode updates, that SDK is gone; drop the
+# entries that name a missing SDK so the next configure finds the current one.
+for cache in "$SWIFT_SOURCE/build/$BUILD_SUBDIR"/*/CMakeCache.txt; do
+  [ -f "$cache" ] || continue
+  grep -o '/[^;:= ]*/MacOSX[0-9.]*\.sdk' "$cache" | sort -u | while IFS= read -r sdk; do
+    if [ ! -d "$sdk" ]; then
+      echo "Dropping cache entries for missing $sdk from $cache"
+      grep -vF "$sdk" "$cache" > "$cache.tmp" && mv "$cache.tmp" "$cache"
+    fi
+  done
+done
 exec ./swift/utils/build-script "${COMMON_ARGS[@]}" "$@"
