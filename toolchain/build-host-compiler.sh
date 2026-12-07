@@ -6,8 +6,4 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 cd "$SWIFT_SOURCE"
-# The early swift-driver stage builds llbuild with CMake through SwiftPM, outside the CMake
-# options above; CMake takes its default sysroot from SDKROOT, so pin it there too. Without it
-# that stage picks Xcode's newest macOS SDK, whose libc++ these LLVM sources do not compile with.
-export SDKROOT="$MACOS_SDK"
 exec ./swift/utils/build-script "${COMMON_ARGS[@]}" "$@"

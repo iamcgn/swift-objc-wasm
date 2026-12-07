@@ -652,4 +652,16 @@ if _G7_SIZE in _gtext:
     open(_go, "w").write(_gtext.replace(_G7_SIZE, """    uint64_t size = IGM.DataLayout.getTypeAllocSize(arg.getParamStructRetType())
                         .getFixedValue();""", 1))
     print("corrected the sret size in swift/lib/IRGen/GenObjC.cpp")
+# ---------------------------------------------------------------- swift-driver
+# build-script's early swift-driver stage asks xcrun for the macOS SDK, which ignores SDKROOT,
+# so after an Xcode update it builds llbuild against the newest SDK, whose libc++ these LLVM
+# sources do not compile with. Take the SDK common.sh pins, as build-script-impl does (0003).
+patch("swift-driver/Utilities/build-script-helper.py", [
+("""    args.sysroot = call_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], verbose=args.verbose)
+""",
+"""    # libobjc-wasm: allow pinning an older macOS SDK (xcrun --sdk ignores SDKROOT)
+    args.sysroot = os.environ.get("SWIFT_BUILD_MACOS_SYSROOT") or call_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], verbose=args.verbose)
+""", "libobjc-wasm: allow pinning an older macOS SDK"),
+])
+
 print("done")
