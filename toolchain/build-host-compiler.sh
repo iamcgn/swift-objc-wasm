@@ -17,15 +17,16 @@ if [ -d "$early" ]; then
   done
 fi
 # A CMake cache keeps the SDK path it found at first configure (swift's SWIFT_SDK_OSX_PATH and
-# SWIFT_COMPILER_SOURCES_SDK_FLAGS, for one). When Xcode updates, that SDK is gone; drop the
-# entries that name a missing SDK so the next configure finds the current one.
+# SWIFT_COMPILER_SOURCES_SDK_FLAGS, for one). When Xcode updates, that SDK is gone; a cache that
+# names a missing SDK, or that CMake could no longer parse, is removed so the next configure
+# starts that build directory's cache afresh (its objects stay).
 for cache in "$SWIFT_SOURCE/build/$BUILD_SUBDIR"/*/CMakeCache.txt; do
   [ -f "$cache" ] || continue
-  grep -o '/[^;:= ]*/MacOSX[0-9.]*\.sdk' "$cache" | sort -u | while IFS= read -r sdk; do
-    if [ ! -d "$sdk" ]; then
-      echo "Dropping cache entries for missing $sdk from $cache"
-      grep -vF "$sdk" "$cache" > "$cache.tmp" && mv "$cache.tmp" "$cache"
-    fi
-  done
+  missing=$(grep -o '/[^];:= "[]*/MacOSX[0-9.]*\.sdk' "$cache" | sort -u | while IFS= read -r sdk; do [ -d "$sdk" ] || echo "$sdk"; done)
+  broken=$(grep -vE '^$|^//|^#|^[^=]*=' "$cache" | head -1)
+  if [ -n "$missing" ] || [ -n "$broken" ]; then
+    echo "Removing $cache (missing SDK: ${missing:-none}${broken:+; unparsable lines})"
+    rm -f "$cache"
+  fi
 done
 exec ./swift/utils/build-script "${COMMON_ARGS[@]}" "$@"
