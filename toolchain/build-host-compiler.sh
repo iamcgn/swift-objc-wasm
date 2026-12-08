@@ -24,7 +24,15 @@ for cache in "$SWIFT_SOURCE/build/$BUILD_SUBDIR"/*/CMakeCache.txt; do
   [ -f "$cache" ] || continue
   # (grep finding nothing is the usual case, so it must not end the script under pipefail.)
   missing=$( { grep -o '/[^];:= "[]*/MacOSX[0-9.]*\.sdk' "$cache" || true; } | sort -u | while IFS= read -r sdk; do [ -d "$sdk" ] || echo "$sdk"; done)
-  broken=$( { grep -vE '^$|^//|^#|^[^=]*=' "$cache" || true; } | head -1)
+  # CMake reads a run of // help lines and then expects an entry: a help block followed by a
+  # blank line, a # line or the end of the file (an entry dropped from under its help) is a
+  # parse error too, as is any other line without an =.
+  broken=$(awk '{ sub(/^[ \t]+/, "") }
+    /^\/\// { help = 1; next }
+    help && !(/=/ && !/^#/) { bad = 1; exit }
+    !help && $0 != "" && !/^#/ && !/=/ { bad = 1; exit }
+    { help = 0 }
+    END { if (bad || help) print "unparsable" }' "$cache")
   if [ -n "$missing" ] || [ -n "$broken" ]; then
     echo "Removing $cache (missing SDK: ${missing:-none}${broken:+; unparsable lines})"
     rm -f "$cache"
