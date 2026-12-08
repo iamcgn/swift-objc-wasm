@@ -22,6 +22,8 @@ check(String(decoding: data, as: UTF8.self).contains("\"name\":\"wasm\""), "JSON
 check(p.url.host == "example.com", "URL parsing")
 check(UUID().uuidString.count == 36, "UUID")
 check("a,b,c".split(separator: ",").count == 3, "String ops")
+// Apple's Foundation lets an app make its own ProcessInfo; it reads the same process state.
+check(ProcessInfo().processIdentifier == ProcessInfo.processInfo.processIdentifier, "ProcessInfo() init")
 let m = Model()
 m.perform(#selector(Model.bump(_:)), with: nil)
 check(m.count == 1, "perform on NSObject subclass with Essentials linked")

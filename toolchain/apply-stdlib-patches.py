@@ -345,4 +345,17 @@ patch("swift/stdlib/public/runtime/WeakReference.h", [
     NativeMarkerValue = SWIFT_ABI_WASM32_OBJC_WEAK_REFERENCE_MARKER_VALUE
 #else""", "__wasm32__"),
 ])
+# swift-foundation's ProcessInfo has only the implicit internal init. Apple's Foundation lets an
+# app write ProcessInfo() (RevenueCat does), and each instance reads the one process's state.
+patch("swift-foundation/Sources/FoundationEssentials/ProcessInfo/ProcessInfo+API.swift", [
+("""    private let _processInfo: _ProcessInfo = _ProcessInfo.processInfo
+}
+""",
+"""    private let _processInfo: _ProcessInfo = _ProcessInfo.processInfo
+
+    // libobjc-wasm: a public init, as Apple's Foundation has.
+    public init() {}
+}
+""", "libobjc-wasm: a public init, as Apple's Foundation has."),
+])
 print("done")
