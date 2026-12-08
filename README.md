@@ -72,12 +72,13 @@ CMake) before this project's `-enable-objc-interop`; the last one wins.
 - Host toolset for macOS arm64 only. The toolset passes `-validate-tbd-against-ir=none`
   (TBDGen knows no Objective-C class symbols off Mach-O),
   `-disable-objc-attr-requires-foundation-module`, `-disable-ast-verifier` and `-Xllvm
-  -type-lowering-disable-verification`: the compiler is built with assertions, and two of Swift
-  6.3.3's self-checks, which release compilers never run, abort on some app code. The AST
-  verifier asks for closure discriminators a second time in The Composable Architecture
-  (`LocalDiscriminator is set multiple times`), and the check of type lowerings in SILGen fails
-  `verifyLexicalLowering`. Each flag skips only its check; the assertions build's other checks
-  stay on.
+  -type-lowering-disable-verification`. The compiler is built without assertions, like
+  swift.org's release toolchains, so Swift 6.3.3's debug-only self-checks (the SIL verifier, the
+  mangling round-trip check) don't run; an assertions build aborts on some app code that release
+  compilers build, such as The Composable Architecture's `@ObservableState` inits and SwiftData's
+  `#Predicate` inside `@Query`. The two flags keep a local assertions build past the AST
+  verifier's closure discriminator check (`LocalDiscriminator is set multiple times`) and
+  SILGen's `verifyLexicalLowering`.
 
 ## Requirements to build
 

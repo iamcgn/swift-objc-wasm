@@ -10,8 +10,12 @@ export SWIFT_BUILD_MACOS_SYSROOT="$MACOS_SDK"
 JOBS=${JOBS:-6}
 BUILD_SUBDIR=objc-wasm
 TOOLCHAIN_DESTDIR="$SWIFT_SOURCE/build/$BUILD_SUBDIR/toolchain-macosx-arm64"
+# No assertions, like swift.org's release toolchains: an assertions build also runs Swift's
+# debug-only self-checks (the SIL memory-lifetime verifier, the mangling round-trip check in
+# Mangler::finalize), which abort on app code that release compilers build (The Composable
+# Architecture's @ObservableState inits, SwiftData's #Predicate inside @Query).
 COMMON_ARGS=(
-  --release --assertions --build-subdir "$BUILD_SUBDIR"
+  --release --no-assertions --build-subdir "$BUILD_SUBDIR"
   --skip-ios --skip-tvos --skip-watchos --skip-xros --skip-build-osx --skip-build-benchmarks
   --skip-test-swift --skip-test-cmark --skip-build-compiler-rt --build-swift-libexec=0 --reconfigure
   --build-swift-dynamic-stdlib=0 --build-swift-dynamic-sdk-overlay=0
