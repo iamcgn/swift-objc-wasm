@@ -22,8 +22,9 @@ fi
 # starts that build directory's cache afresh (its objects stay).
 for cache in "$SWIFT_SOURCE/build/$BUILD_SUBDIR"/*/CMakeCache.txt; do
   [ -f "$cache" ] || continue
-  missing=$(grep -o '/[^];:= "[]*/MacOSX[0-9.]*\.sdk' "$cache" | sort -u | while IFS= read -r sdk; do [ -d "$sdk" ] || echo "$sdk"; done)
-  broken=$(grep -vE '^$|^//|^#|^[^=]*=' "$cache" | head -1)
+  # (grep finding nothing is the usual case, so it must not end the script under pipefail.)
+  missing=$( { grep -o '/[^];:= "[]*/MacOSX[0-9.]*\.sdk' "$cache" || true; } | sort -u | while IFS= read -r sdk; do [ -d "$sdk" ] || echo "$sdk"; done)
+  broken=$( { grep -vE '^$|^//|^#|^[^=]*=' "$cache" || true; } | head -1)
   if [ -n "$missing" ] || [ -n "$broken" ]; then
     echo "Removing $cache (missing SDK: ${missing:-none}${broken:+; unparsable lines})"
     rm -f "$cache"
