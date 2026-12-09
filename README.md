@@ -32,6 +32,12 @@ on wasm instead of inventing a foreign-class one. The design, the alternatives c
   the same version. It ships the patched compilers (macOS arm64 host), the interop stdlib,
   FoundationEssentials and its support libraries, and libobjc. It does not ship corelibs
   Foundation, CoreFoundation, XCTest or Swift Testing (see Limits).
+- **libxml2 with its HTML parser**, as Apple's SDK has it: `import libxml2` works with no
+  package or system library target (Kanna and other libxml2 wrappers). `sdk/build-libxml2.sh`
+  builds the version swift.org's wasm SDK pins (v2.11.5) with the same options plus HTML, in
+  place of that SDK's build without HTML. It is a static library that only a module importing
+  `libxml2` links (`link "xml2"` in `sdk/libxml2/module.modulemap`), so other apps carry none of
+  it; `tests/e2e/run.sh` checks both.
 
 ## Status (2026-10-15)
 

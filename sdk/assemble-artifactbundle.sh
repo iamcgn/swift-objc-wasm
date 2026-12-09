@@ -6,6 +6,8 @@
 #   - the wasm stdlib built with interop (STDLIB_INSTALL: a swift_static dir)
 #   - FoundationEssentials & co. from the SDK-stage build dir (FOUNDATION_BUILD), if present
 #   - libobjc-wasm (OBJC_INSTALL: lib/libobjc.a + include/objc, include/Block)
+#   - libxml2 with HTML (LIBXML2_INSTALL, else built here by sdk/build-libxml2.sh) and the
+#     `libxml2` module map from sdk/libxml2
 #   - the staged host toolchain (STAGED: toolchain-macosx-arm64/usr from stage-toolchain.sh)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,6 +27,12 @@ WASI_LIB="$T/swift.xctoolchain/usr/lib/swift_static/wasi"
 [[ -d "$STDLIB_INSTALL/wasi" ]] || { echo "no stdlib at $STDLIB_INSTALL"; exit 1; }
 [[ -f "$OBJC_INSTALL/lib/libobjc.a" ]] || { echo "no libobjc.a at $OBJC_INSTALL"; exit 1; }
 [[ -x "$STAGED/bin/swift-frontend" ]] || { echo "no staged toolchain at $STAGED"; exit 1; }
+
+if [[ -z "${LIBXML2_INSTALL:-}" ]]; then
+  LIBXML2_INSTALL="$BUILD_ROOT/libxml2-wasm32-wasip1/install"
+  BUILD_ROOT="$BUILD_ROOT" BUNDLE="$STOCK_T" OUT="$LIBXML2_INSTALL" \
+    SWIFT_SOURCE="${SWIFT_SOURCE:-$(cd "$BUILD_ROOT/../.." && pwd)}" "$HERE/sdk/build-libxml2.sh"
+fi
 
 rm -rf "$OUT" && mkdir -p "$T/swift.xctoolchain/usr/lib/swift"
 cp -R "$STOCK_T/WASI.sdk" "$T/"
@@ -56,6 +64,19 @@ cp -R "$OBJC_INSTALL/include/objc" "$OBJC_INSTALL/include/Block" "$T/WASI.sdk/in
 cp "$OBJC_INSTALL/include/Block.h" "$T/WASI.sdk/include/"
 cp "$OBJC_INSTALL/lib/libobjc.a" "$WASI_LIB/"
 cp "$OBJC_INSTALL/lib/libobjc.a" "$T/WASI.sdk/lib/wasm32-wasip1/"
+
+# libxml2 with the HTML parser in place of the stock sysroot's (same version, built without
+# HTML): headers in include/libxml, where their `#include <libxml/...>` lines resolve, and the
+# `libxml2` module over them. A static library, linked only into apps that import libxml2.
+rm -rf "$T/WASI.sdk/include/libxml2" "$T/WASI.sdk/include/libxml" \
+  "$T/WASI.sdk/lib/wasm32-wasip1/libxml2.a" "$T/WASI.sdk/lib/wasm32-wasip1/pkgconfig/libxml-2.0.pc"
+rm -rf "$T/WASI.sdk/lib/wasm32-wasip1/cmake"/libxml2-*
+cp -R "$LIBXML2_INSTALL/include/libxml2/libxml" "$T/WASI.sdk/include/libxml"
+mkdir -p "$T/WASI.sdk/include/libxml2"
+cp "$HERE/sdk/libxml2/module.modulemap" "$T/WASI.sdk/include/libxml2/"
+cp "$LIBXML2_INSTALL/lib/wasm32-wasip1/libxml2.a" "$T/WASI.sdk/lib/wasm32-wasip1/"
+n=$(find "$T" -name libxml2.a | wc -l | tr -d ' ')
+[[ "$n" == 1 ]] || { echo "expected one libxml2.a in the bundle, found $n"; exit 1; }
 
 # Host tools and compiler libraries.
 cp -R "$STAGED/bin" "$T/swift.xctoolchain/usr/"
