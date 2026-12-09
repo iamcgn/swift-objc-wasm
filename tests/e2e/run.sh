@@ -23,4 +23,13 @@ for pkg in "$HERE"/*/; do
   fi
   if "$WASMKIT" run "$pkg/.build/debug/$name.wasm"; then echo "PASS $name"; else echo "FAIL $name (run)"; status=1; fi
 done
+# libxml2 is linked only into a package that imports it: LibXML2HTML carries its code, ObjCBasics none.
+xml_in() { LC_ALL=C grep -a -c 'htmlReadMemory' "$HERE/$1/.build/debug/$1.wasm" 2>/dev/null || true; }
+if [[ -f "$HERE/LibXML2HTML/.build/debug/LibXML2HTML.wasm" && -f "$HERE/ObjCBasics/.build/debug/ObjCBasics.wasm" ]]; then
+  if [[ "$(xml_in LibXML2HTML)" -gt 0 && "$(xml_in ObjCBasics)" -eq 0 ]]; then
+    echo "PASS libxml2 is linked only into the package that imports it"
+  else
+    echo "FAIL libxml2 linking: LibXML2HTML $(xml_in LibXML2HTML), ObjCBasics $(xml_in ObjCBasics)"; status=1
+  fi
+fi
 exit $status

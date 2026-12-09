@@ -31,6 +31,7 @@ redistributed here. A line-by-line comparison against objc4 (run before release,
 | WASI sysroot: wasi-libc, libc++, libc++abi (the `WASI.sdk` directory, taken from swift.org's `swift-6.3.3-RELEASE_wasm` bundle) | [wasi-libc](https://github.com/WebAssembly/wasi-libc) via [wasi-sdk](https://github.com/WebAssembly/wasi-sdk); libc++/libc++abi from the LLVM Project | wasi-libc: Apache License 2.0 with LLVM Exceptions, Apache License 2.0, or MIT, at your option, with the third-party portions it lists (musl: MIT; cloudlibc: BSD-2-Clause; dlmalloc: CC0; emmalloc: MIT; musl-fts: BSD-3-Clause). libc++/libc++abi: Apache License 2.0 with LLVM Exceptions |
 | FoundationEssentials, FoundationInternationalization, _FoundationCShims, _FoundationCollections | [swift-foundation](https://github.com/swiftlang/swift-foundation), [swift-collections](https://github.com/apple/swift-collections) | Apache License 2.0 with Runtime Library Exception |
 | _FoundationICU | [swift-foundation-icu](https://github.com/swiftlang/swift-foundation-icu), which packages ICU | Apache License 2.0 with Runtime Library Exception; the ICU sources and data are © 2016 and later Unicode, Inc. and others, under the Unicode License (https://www.unicode.org/copyright.html; text below) |
+| libxml2 v2.11.5 (`libxml2.a` and the `libxml/` headers in `WASI.sdk`), built by `sdk/build-libxml2.sh` from the GNOME libxml2 sources that swift's `update-checkout` pins | [GNOME/libxml2](https://gitlab.gnome.org/GNOME/libxml2), tag `v2.11.5`. Copyright (C) 1998-2012 Daniel Veillard. All Rights Reserved; hash.c, list.c and the trio files carry similar notices of their own. | MIT License (text below) |
 | libobjc-wasm (`libobjc.a`, `objc/` and `Block/` headers) and the ObjectiveC overlay | this repository | Apache License 2.0 with Runtime Library Exception |
 | The stock `swiftc`/`swift-driver` and `swift-help` with the dylibs they load (`usr/lib/swift/macosx`: SwiftDriver, SwiftOptions, TSCBasic, TSCUtility, llbuildSwift, ArgumentParser), copied from swift.org's `swift-6.3.3-RELEASE` macOS toolchain | [swift-driver](https://github.com/swiftlang/swift-driver), [swift-tools-support-core](https://github.com/swiftlang/swift-tools-support-core), [swift-llbuild](https://github.com/swiftlang/swift-llbuild), [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Apache License 2.0 with Runtime Library Exception (swift-driver, TSC, llbuild); Apache License 2.0 (swift-argument-parser) |
 | `usr/lib/libzstd.1.dylib` (Zstandard 1.5.7, loaded by the patched clang, lld, llvm tools and swift-frontend) | [facebook/zstd](https://github.com/facebook/zstd), the Homebrew build on the assembling machine | BSD 3-Clause License (below) |
@@ -62,7 +63,7 @@ The Apache License 2.0 text is in `LICENSE.txt`. The LLVM Exceptions read:
 > retroactively and prospectively choose to deem waived or otherwise exclude such Section(s)
 > of the License, but only in their entirety and only with respect to the Combined Software.
 
-### MIT License (wasi-libc, musl, emmalloc)
+### MIT License (wasi-libc, musl, emmalloc, libxml2)
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this
 > software and associated documentation files (the "Software"), to deal in the Software
