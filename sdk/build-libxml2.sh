@@ -37,7 +37,7 @@ cmake -G Ninja -S "$SOURCE" -B "$WORK/build" \
   -DCMAKE_SYSROOT="$BUNDLE/WASI.sdk" -DCMAKE_C_FLAGS="$flags" \
   -DCMAKE_AR="$TOOLBIN/llvm-ar" -DCMAKE_RANLIB="$TOOLBIN/llvm-ranlib" \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-  -DCMAKE_INSTALL_PREFIX=/ -DCMAKE_INSTALL_LIBDIR=lib/wasm32-wasip1 \
+  -DCMAKE_INSTALL_LIBDIR=lib/wasm32-wasip1 \
   -DLIBXML2_WITH_HTML=ON -DLIBXML2_WITH_OUTPUT=ON -DLIBXML2_WITH_PUSH=ON \
   -DLIBXML2_WITH_REGEXPS=ON -DLIBXML2_WITH_TREE=ON -DLIBXML2_WITH_VALID=ON -DLIBXML2_WITH_XPATH=ON \
   -DLIBXML2_WITH_C14N=OFF -DLIBXML2_WITH_CATALOG=OFF -DLIBXML2_WITH_DEBUG=OFF -DLIBXML2_WITH_FTP=OFF \
@@ -50,7 +50,9 @@ cmake -G Ninja -S "$SOURCE" -B "$WORK/build" \
   -DHAVE_PTHREAD_H=FALSE -DLIBXML2_WITH_WRITER=OFF -DLIBXML2_WITH_XINCLUDE=OFF \
   -DLIBXML2_WITH_XPTR=OFF -DLIBXML2_WITH_ZLIB=OFF
 cmake --build "$WORK/build"
-DESTDIR="$OUT" cmake --install "$WORK/build" --component development
+# The install prefix given here, not at configure time: a configured "/" makes GNUInstallDirs
+# put everything under usr/.
+DESTDIR="$OUT" cmake --install "$WORK/build" --prefix / --component development
 [[ -f "$OUT/lib/wasm32-wasip1/libxml2.a" ]] || { echo "no libxml2.a in $OUT"; exit 1; }
 grep -q '#define LIBXML_HTML_ENABLED' "$OUT/include/libxml2/libxml/xmlversion.h" || { echo "libxml2 built without HTML"; exit 1; }
 echo "built $OUT/lib/wasm32-wasip1/libxml2.a ($version)"
