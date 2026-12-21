@@ -21,7 +21,7 @@ let plain = LegacyCounter(start: 3)
 check(plain.value() == 3, "initWithStart: imported as init(start:)")
 check(plain.bump() == 4, "an Objective-C method called from Swift")
 check(plain.twice() == 8, "Objective-C sends -value to itself")
-check(LegacyCounter.sharedCounter() === LegacyCounter.sharedCounter(), "a class method returns the same shared object")
+check(LegacyCounter.shared() === LegacyCounter.shared(), "a class method returns the same shared object")
 
 let sub = SwiftCounter(start: 1)
 check(sub.value() == 101, "a Swift override calls super's Objective-C method")
