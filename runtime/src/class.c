@@ -352,13 +352,12 @@ void class_call_load(Class cls) {
     if (rw->flags & RW_LOADED) return;
     rw->flags |= RW_LOADED;
     if (cls->superclass) class_call_load(cls->superclass);
-    method_t *m = class_find_method_here(cls->isa, SELS.load);
-    if (m && !vec_contains(&cls_rw(cls->isa)->methods, (void *)0)) {
-        /* Only a +load implemented by the class itself (its base list), not by a category. */
-        const class_ro_t *mro = cls_ro(cls->isa);
-        if (mro->baseMethodList && method_list_find(mro->baseMethodList, SELS.load) == m)
-            ((void (*)(id, SEL))m->imp)((id)cls, SELS.load);
-    }
+    /* Only a +load implemented by the class itself (its base list). A category's +load is
+       called separately, and an attached category's method comes first in the class's own
+       lookup, so the base list is searched directly. */
+    const class_ro_t *mro = cls_ro(cls->isa);
+    method_t *m = mro->baseMethodList ? method_list_find(mro->baseMethodList, SELS.load) : NULL;
+    if (m) ((void (*)(id, SEL))m->imp)((id)cls, SELS.load);
 }
 
 void category_call_load(category_t *cat) {

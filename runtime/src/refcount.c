@@ -14,9 +14,35 @@ static id (*bad_alloc_handler)(Class);
 
 extern void *_Block_copy(const void *block);
 
+/* The blocks runtime retains the objects a block captures (and releases them when the
+ * copied block goes) only through callbacks that the Objective-C runtime installs, as
+ * libobjc does on Darwin. Without them a copied manual-retain-release block holds its
+ * captured objects unretained. The callbacks are called indirectly, so they take the
+ * blocks runtime's own parameter types. */
+struct objc_block_rr_callbacks {
+    size_t size;
+    void (*retain)(const void *);
+    void (*release)(const void *);
+    void (*destructInstance)(const void *);
+};
+extern void _Block_use_RR2(const struct objc_block_rr_callbacks *callbacks);
+
+static void block_retain_object(const void *obj) { objc_retain((id)obj); }
+static void block_release_object(const void *obj) { objc_release((id)obj); }
+/* A heap block that goes away takes its weak references and associations with it. Its
+ * isa is a blocks-runtime class, so the instance teardown is done here directly. */
+static void block_destruct_instance(const void *block) {
+    assoc_remove_all((id)block);
+    weak_clear((id)block);
+}
+
 void refcount_init(void) {
     map_init(&refcounts, false);
     map_init(&deallocating, false);
+    static const struct objc_block_rr_callbacks callbacks = {
+        sizeof callbacks, block_retain_object, block_release_object, block_destruct_instance,
+    };
+    _Block_use_RR2(&callbacks);
 }
 
 void refcount_forget(id obj) {
