@@ -66,6 +66,7 @@ id objc_loadWeak(id *location) { return objc_autorelease(objc_loadWeakRetained(l
 void objc_destroyWeak(id *location) {
     id obj = *location;
     if (obj) weak_unregister(obj, location);
+    *location = nil;
 }
 
 void objc_copyWeak(id *to, id *from) {
