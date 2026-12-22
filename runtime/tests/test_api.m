@@ -18,6 +18,8 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
 /* Runtime entry points the headers keep private or that clang only emits for newer targets. */
+void *objc_autoreleasePoolPush(void);
+void objc_autoreleasePoolPop(void *pool);
 id objc_retainAutorelease(id obj);
 id objc_retainAutoreleaseReturnValue(id obj);
 id objc_unsafeClaimAutoreleasedReturnValue(id obj);
@@ -343,7 +345,8 @@ static void testSelectors(void) {
     CHECK(sel_isMapped(a));
     CHECK(sel_isMapped(@selector(description)));
     CHECK(!sel_isMapped((SEL)"neverRegisteredAnywhere:"));
-    CHECK(!sel_isMapped(NULL));
+    SEL none = NULL;
+    CHECK(!sel_isMapped(none));
 }
 
 /* ---- protocol property lists ---- */
@@ -383,7 +386,8 @@ static void testProtocolProperties(void) {
     free(l);
     l = protocol_copyPropertyList2(p, &n, NO, NO);
     CHECK(n == 0 && l == NULL);
-    l = protocol_copyPropertyList(NULL, &n);
+    Protocol *noProto = NULL;
+    l = protocol_copyPropertyList(noProto, &n);
     CHECK(n == 0 && l == NULL);
 }
 
