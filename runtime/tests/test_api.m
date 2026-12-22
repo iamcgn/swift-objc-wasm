@@ -10,6 +10,7 @@
 #import <objc/NSObject.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,7 +18,10 @@
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
-/* Runtime entry points the headers keep private or that clang only emits for newer targets. */
+/* Runtime entry points the headers keep private or that clang only emits for newer targets.
+   The property helpers take bool flags here, as clang declares them for the accessors it
+   synthesizes in this same file: with BOOL (signed char) the two declarations disagree and the
+   WebAssembly backend turns the accessors' calls into traps. */
 void *objc_autoreleasePoolPush(void);
 void objc_autoreleasePoolPop(void *pool);
 id objc_retainAutorelease(id obj);
@@ -31,13 +35,13 @@ id objc_opt_self(id obj);
 Class objc_opt_class(id obj);
 BOOL objc_opt_isKindOfClass(id obj, Class cls);
 BOOL objc_opt_respondsToSelector(id obj, SEL sel);
-id objc_getProperty(id self, SEL _cmd, ptrdiff_t offset, BOOL atomic);
-void objc_setProperty(id self, SEL _cmd, ptrdiff_t offset, id newValue, BOOL atomic, signed char shouldCopy);
+id objc_getProperty(id self, SEL _cmd, ptrdiff_t offset, bool atomic);
+void objc_setProperty(id self, SEL _cmd, ptrdiff_t offset, id newValue, bool atomic, bool shouldCopy);
 void objc_setProperty_atomic(id self, SEL _cmd, id newValue, ptrdiff_t offset);
 void objc_setProperty_nonatomic(id self, SEL _cmd, id newValue, ptrdiff_t offset);
 void objc_setProperty_atomic_copy(id self, SEL _cmd, id newValue, ptrdiff_t offset);
 void objc_setProperty_nonatomic_copy(id self, SEL _cmd, id newValue, ptrdiff_t offset);
-void objc_copyStruct(void *dest, const void *src, ptrdiff_t size, BOOL atomic, BOOL hasStrong);
+void objc_copyStruct(void *dest, const void *src, ptrdiff_t size, bool atomic, bool hasStrong);
 IMP objc_msgLookupSuper2(struct objc_super *super, SEL sel);
 id _objc_rootRetain(id obj);
 void _objc_rootRelease(id obj);
