@@ -387,11 +387,12 @@ static void testProtocolProperties(void) {
     CHECK([[Square new] sides] == 4);   /* keeps the protocol and class in the image */
     unsigned n = 99;
     objc_property_t *l = protocol_copyPropertyList(p, &n);
-    CHECK(n == 1 && l && hasProperty(l, n, "sides") && l[n] == NULL);
+    /* Protocol metadata keeps one list of instance properties, @optional ones included, and
+       optional property lists are not supported, as on Apple's runtime. */
+    CHECK(n == 2 && l && hasProperty(l, n, "sides") && hasProperty(l, n, "corners") && l[n] == NULL);
     free(l);
     l = protocol_copyPropertyList2(p, &n, NO, YES);
-    CHECK(n == 1 && hasProperty(l, n, "corners"));
-    free(l);
+    CHECK(n == 0 && l == NULL);
     l = protocol_copyPropertyList2(p, &n, YES, NO);
     CHECK(n == 1 && hasProperty(l, n, "kinds"));
     free(l);
