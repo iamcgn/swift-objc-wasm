@@ -1,19 +1,37 @@
-From ce319dc52a6511f252f512a716020ea49a0d1e54 Mon Sep 17 00:00:00 2001
+From 11b1801cf9b9e456f4327e913c59ed5006c6e60b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 06:55:54 +0000
 Subject: [PATCH] ast importer wasm cgfloat home
 
 ---
- lib/AST/ASTContext.cpp           |  6 ++++++
+ lib/AST/ASTContext.cpp           | 17 +++++++++++++++++
  lib/AST/Type.cpp                 |  5 ++++-
  lib/ClangImporter/ImportDecl.cpp | 12 ++++++++++++
- 3 files changed, 22 insertions(+), 1 deletion(-)
+ 3 files changed, 33 insertions(+), 1 deletion(-)
 
 diff --git a/lib/AST/ASTContext.cpp b/lib/AST/ASTContext.cpp
-index 4a3ca8058c0..f5afe6b5290 100644
+index 4a3ca8058c0..c1a779b4a31 100644
 --- a/lib/AST/ASTContext.cpp
 +++ b/lib/AST/ASTContext.cpp
-@@ -6562,6 +6562,11 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+@@ -1432,6 +1432,17 @@ DECLTYPE *ASTContext::get##NAME##Decl() const { \
+       } \
+     } \
+   } \
++  /* libobjc-wasm: on WebAssembly CGFloat lives in WebCGFloat, the bottom \
++   * module that the CoreGraphics and Foundation stand-ins build on. */ \
++  if (!getImpl().NAME##Decl && StringRef(#NAME) == "CGFloat") { \
++    if (ModuleDecl *M = getLoadedModule(getIdentifier("WebCGFloat"))) { \
++      SmallVector<ValueDecl *, 1> decls; \
++      M->lookupQualified(M, DeclNameRef(getIdentifier(#NAME)), SourceLoc(), \
++                         NL_OnlyTypes, decls); \
++      if (decls.size() == 1 && isa<DECLTYPE>(decls[0])) \
++        getImpl().NAME##Decl = cast<DECLTYPE>(decls[0]); \
++    } \
++  } \
+   \
+   return getImpl().NAME##Decl; \
+ } \
+@@ -6562,6 +6573,11 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
        addTrivial(Id_CGFloat, coreFoundation);
      }
  
@@ -25,7 +43,7 @@ index 4a3ca8058c0..f5afe6b5290 100644
      // Pull SIMD types of size 2...4 from the SIMD module, if it exists.
      if (auto simd = getLoadedModule(Id_simd)) {
  #define MAP_SIMD_TYPE(BASENAME, _, __)                                  \
-@@ -6609,6 +6614,7 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+@@ -6609,6 +6625,7 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
    conditionallyAddTrivial(nominal, getSwiftId(KnownFoundationEntity::NSZone), Id_ObjectiveC, true);
    conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreGraphics"));
    conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreFoundation"));

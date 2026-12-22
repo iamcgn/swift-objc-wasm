@@ -595,6 +595,36 @@ patch("swift/lib/AST/ASTContext.cpp", [
   conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));
 """, 'conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));'),
 ])
+# Swift 6.4 looks CGFloat up for the implicit Double conversions through ASTContext::getCGFloatDecl
+# (KnownSDKTypes.def), which searches Foundation only; fall back to WebCGFloat there too.
+patch("swift/lib/AST/ASTContext.cpp", [
+("""        } \\
+      } \\
+    } \\
+  } \\
+  \\
+  return getImpl().NAME##Decl; \\
+} \\
+""", """        } \\
+      } \\
+    } \\
+  } \\
+  /* libobjc-wasm: on WebAssembly CGFloat lives in WebCGFloat, the bottom \\
+   * module that the CoreGraphics and Foundation stand-ins build on. */ \\
+  if (!getImpl().NAME##Decl && StringRef(#NAME) == "CGFloat") { \\
+    if (ModuleDecl *M = getLoadedModule(getIdentifier("WebCGFloat"))) { \\
+      SmallVector<ValueDecl *, 1> decls; \\
+      M->lookupQualified(M, DeclNameRef(getIdentifier(#NAME)), SourceLoc(), \\
+                         NL_OnlyTypes, decls); \\
+      if (decls.size() == 1 && isa<DECLTYPE>(decls[0])) \\
+        getImpl().NAME##Decl = cast<DECLTYPE>(decls[0]); \\
+    } \\
+  } \\
+  \\
+  return getImpl().NAME##Decl; \\
+} \\
+""", "module that the CoreGraphics and Foundation stand-ins build on. */"),
+])
 patch("swift/lib/ClangImporter/ImportDecl.cpp", [
 ("""  if (!M) {
     // User did not import the library module that contains the type we want to

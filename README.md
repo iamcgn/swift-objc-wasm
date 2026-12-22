@@ -88,9 +88,8 @@ CMake) before this project's `-enable-objc-interop`; the last one wins.
 
 ## Requirements to build
 
-- macOS on Apple silicon with the Command Line Tools and their macOS 26 SDK
-  (`/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk`; the LLVM 21 sources do not build
-  against the macOS 27 SDK's libc++).
+- macOS on Apple silicon with Xcode 27 and its macOS 27 SDK (Swift 6.4.4's LLVM builds against
+  it; verified 2026-12-22 with Xcode 27.2). `MACOS_SDK` overrides the SDK.
 - [swiftly](https://www.swift.org/install/) with Swift 6.4.4 and the stock
   `swift-6.4.4-RELEASE_wasm` SDK installed (`swift sdk list`).
 - `cmake`, `ninja`, `python3`, `git`; 16 GB RAM is enough with the link-job caps in

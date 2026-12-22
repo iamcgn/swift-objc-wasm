@@ -3,9 +3,10 @@
 # Shared configuration for the host compiler and wasm stdlib builds.
 SWIFT_SOURCE=${SWIFT_SOURCE:-$HOME/Development/swift-source}
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
-# The LLVM 21 sources do not compile against the macOS 27 SDK's libc++; build against
-# the Command Line Tools' MacOSX26 SDK (xcrun --sdk ignores SDKROOT, so override CMake).
-MACOS_SDK=${MACOS_SDK:-/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk}
+# Swift 6.4.4's LLVM builds against Xcode 27's macOS 27 SDK (6.3.3's did not, and was pinned
+# to the Command Line Tools' MacOSX26 SDK). MACOS_SDK still overrides (xcrun --sdk ignores
+# SDKROOT, so the choice is handed to CMake).
+MACOS_SDK=${MACOS_SDK:-$(xcrun --sdk macosx --show-sdk-path)}
 export SWIFT_BUILD_MACOS_SYSROOT="$MACOS_SDK"
 JOBS=${JOBS:-6}
 BUILD_SUBDIR=objc-wasm
