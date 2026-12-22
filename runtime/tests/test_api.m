@@ -89,6 +89,7 @@ typedef struct { int x, y, z; } Triple;
 @end
 
 static void testProperties(void) {
+    printf("-- testProperties\n");
     int before = deallocs;
     void *pool = objc_autoreleasePoolPush();
     Holder *h = [Holder new];
@@ -176,6 +177,7 @@ static void testProperties(void) {
 @end
 
 static void testIvars(void) {
+    printf("-- testIvars\n");
     Fields *f = [Fields new];
     Box *b = [Box boxWith:3];
 
@@ -230,6 +232,7 @@ static void testIvars(void) {
 @end
 
 static void testMethodTypes(void) {
+    printf("-- testMethodTypes\n");
     Method m = class_getInstanceMethod([Typed class], @selector(scale:with:));
     CHECK(m != NULL);
     char buf[16];
@@ -273,6 +276,7 @@ static int allocCalls, newCalls, initCalls;
 @end
 
 static void testShortcuts(void) {
+    printf("-- testShortcuts\n");
     allocCalls = newCalls = initCalls = 0;
     id a = objc_alloc([Counted class]);
     CHECK(a && allocCalls == 1 && initCalls == 0 && object_getClass(a) == [Counted class]);
@@ -324,6 +328,7 @@ static void testShortcuts(void) {
 @end
 
 static void testSuperLookup(void) {
+    printf("-- testSuperLookup\n");
     Top *t = [Top new];
     CHECK([t level] == 5);
     struct objc_super sup = { t, [Top class] };                /* super2: the current class */
@@ -339,6 +344,7 @@ static void testSuperLookup(void) {
 /* ---- selectors ---- */
 
 static void testSelectors(void) {
+    printf("-- testSelectors\n");
     SEL a = sel_getUid("apiTestSelector:");
     CHECK(a == sel_registerName("apiTestSelector:"));
     CHECK(strcmp(sel_getName(a), "apiTestSelector:") == 0);
@@ -372,6 +378,7 @@ static int hasProperty(objc_property_t *list, unsigned n, const char *name) {
 }
 
 static void testProtocolProperties(void) {
+    printf("-- testProtocolProperties\n");
     Protocol *p = @protocol(Shaped);
     CHECK([[Square new] sides] == 4);   /* keeps the protocol and class in the image */
     unsigned n = 99;
@@ -394,6 +401,7 @@ static void testProtocolProperties(void) {
 /* ---- images ---- */
 
 static void testImages(void) {
+    printf("-- testImages\n");
     unsigned n = 0;
     const char **images = objc_copyImageNames(&n);
     CHECK(n >= 1 && images && images[n] == NULL);
@@ -415,6 +423,7 @@ static void testImages(void) {
 /* ---- retain helpers and the root functions ---- */
 
 static void testRetainHelpers(void) {
+    printf("-- testRetainHelpers\n");
     int before = deallocs;
     Box *b = [Box boxWith:9];
     void *pool = objc_autoreleasePoolPush();
@@ -439,6 +448,7 @@ static void testRetainHelpers(void) {
 /* ---- object_dispose and the weak OrNil variants ---- */
 
 static void testDisposeAndWeak(void) {
+    printf("-- testDisposeAndWeak\n");
     static char key;
     int before = deallocs;
     Box *target = [Box boxWith:1];
@@ -465,6 +475,7 @@ static void testDisposeAndWeak(void) {
 }
 
 int main(void) {
+    setvbuf(stdout, NULL, _IONBF, 0);   /* so a trap still shows how far the test got */
     testProperties();
     testIvars();
     testMethodTypes();
