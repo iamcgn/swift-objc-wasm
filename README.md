@@ -27,8 +27,8 @@ on wasm instead of inventing a foreign-class one. The design, the alternatives c
   pointers.
 - **The Swift standard library is rebuilt for WASI with interop on**, with a port of the
   historical `ObjectiveC` overlay (`ObjCBool`, `Selector`, `NSZone`, `autoreleasepool`).
-- **The result is a Swift SDK artifactbundle**, `swift-6.3.3-RELEASE_wasm-objc`, usable with
-  `swift build --swift-sdk swift-6.3.3-RELEASE_wasm-objc` from a stock swiftly toolchain of
+- **The result is a Swift SDK artifactbundle**, `swift-6.4.4-RELEASE_wasm-objc`, usable with
+  `swift build --swift-sdk swift-6.4.4-RELEASE_wasm-objc` from a stock swiftly toolchain of
   the same version. It ships the patched compilers (macOS arm64 host), the interop stdlib,
   FoundationEssentials and its support libraries, and libobjc. It does not ship corelibs
   Foundation, CoreFoundation, XCTest or Swift Testing (see Limits).
@@ -88,11 +88,10 @@ CMake) before this project's `-enable-objc-interop`; the last one wins.
 
 ## Requirements to build
 
-- macOS on Apple silicon with the Command Line Tools and their macOS 26 SDK
-  (`/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk`; the LLVM 21 sources do not build
-  against the macOS 27 SDK's libc++).
-- [swiftly](https://www.swift.org/install/) with Swift 6.3.3 and the stock
-  `swift-6.3.3-RELEASE_wasm` SDK installed (`swift sdk list`).
+- macOS on Apple silicon with Xcode 27 and its macOS 27 SDK (Swift 6.4.4's LLVM builds against
+  it; verified 2026-12-22 with Xcode 27.2). `MACOS_SDK` overrides the SDK.
+- [swiftly](https://www.swift.org/install/) with Swift 6.4.4 and the stock
+  `swift-6.4.4-RELEASE_wasm` SDK installed (`swift sdk list`).
 - `cmake`, `ninja`, `python3`, `git`; 16 GB RAM is enough with the link-job caps in
   `toolchain/common.sh`; about 60 GB of disk for the checkout and build.
 - The host compiler build takes 2 to 4 hours; the wasm stdlib about 30 minutes.
@@ -100,14 +99,14 @@ CMake) before this project's `-enable-objc-interop`; the last one wins.
 ## Build
 
 ```sh
-toolchain/checkout.sh                       # clone swiftlang/swift + companions at swift-6.3.3-RELEASE
+toolchain/checkout.sh                       # clone swiftlang/swift + companions at swift-6.4.4-RELEASE
 toolchain/apply-patches.py                  # compiler patches (clang + swift), idempotent
 toolchain/apply-stdlib-patches.py           # stdlib/runtime/build patches, idempotent
 toolchain/build-host-compiler.sh            # patched swift-frontend + clang
 toolchain/stage-toolchain.sh                # a unified usr/bin + usr/lib for the SDK
 CLANG=$SWIFT_SOURCE/build/objc-wasm/llvm-macosx-arm64/bin/clang WITH_OBJC=1 runtime/build.sh
 toolchain/build-wasm-stdlib.sh              # wasm stdlib + FoundationEssentials with interop
-sdk/assemble-artifactbundle.sh && swift sdk install build/swift-6.3.3-RELEASE_wasm-objc.artifactbundle
+sdk/assemble-artifactbundle.sh && swift sdk install build/swift-6.4.4-RELEASE_wasm-objc.artifactbundle
 ```
 
 `SWIFT_SOURCE` defaults to `~/Development/swift-source`.
@@ -146,9 +145,9 @@ tests/bundle-portability.sh                 # the assembled bundle loads nothing
 ## Layout
 
 - `runtime/`   libobjc-wasm: objc4-ABI runtime, NSObject, Foundation-lite, blocks runtime, overlay, tests
-- `patches/`   `git format-patch` series against `swift-6.3.3-RELEASE` for swiftlang/swift and swiftlang/llvm-project ([patches/README.md](patches/README.md))
+- `patches/`   `git format-patch` series against `swift-6.4.4-RELEASE` for swiftlang/swift and swiftlang/llvm-project ([patches/README.md](patches/README.md))
 - `toolchain/` checkout and build scripts (host compiler + wasm stdlib with interop)
-- `sdk/`       assembly of the `swift-6.3.3-RELEASE_wasm-objc` Swift SDK artifactbundle
+- `sdk/`       assembly of the `swift-6.4.4-RELEASE_wasm-objc` Swift SDK artifactbundle
 - `tests/`     link-level experiments, end-to-end SwiftPM packages, compiler and provenance checks
 
 ## Reporting problems

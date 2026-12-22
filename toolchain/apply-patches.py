@@ -334,7 +334,7 @@ patch("swift/lib/IRGen/IRGenSIL.cpp", [
   auto respondsToSelectorTy = llvm::FunctionType::get(IGM.Int1Ty, argTys,
                                                       /*isVarArg*/ false);
   messenger = llvm::ConstantExpr::getBitCast(messenger, IGM.PtrTy);
-  llvm::CallInst *call = Builder.IRBuilderBase::CreateCall(
+  llvm::CallInst *call = Builder.CreateCall(
       respondsToSelectorTy, messenger, {object, respondsToSelector, loadSel});""",
 """  llvm::Type *argTys[] = {
     IGM.ObjCPtrTy,
@@ -398,16 +398,7 @@ if CSSIMPLIFY_FIRST in _text:
     print("reverted the first 0005 in swift/lib/Sema/CSSimplify.cpp")
 patch("swift/lib/Sema/CSSimplify.cpp", [(CSSIMPLIFY_STOCK, CSSIMPLIFY_PATCHED,
        "Only\n  // a written `dynamic` counts")])
-# 0006: an isolated deinit of a generic class calls the non-generic swift_task_deinitOnExecutor
-# with no substitutions (an assertions build checks it).
-patch("swift/lib/SILGen/SILGenDestructor.cpp", [("""    // Schedule isolated execution
-    B.createApply(loc, swiftDeinitOnExecutorFunc,
-                  getForwardingSubstitutionMap(),
-                  {castedSelf, castedDeallocator, executor, flagsInst});""", """    // Schedule isolated execution. libobjc-wasm: swift_task_deinitOnExecutor
-    // is not generic, so it takes no substitutions; a generic class's
-    // forwarding map fails the ApplyInst assertion in an assertions build.
-    B.createApply(loc, swiftDeinitOnExecutorFunc, SubstitutionMap(),
-                  {castedSelf, castedDeallocator, executor, flagsInst});""", "libobjc-wasm: swift_task_deinitOnExecutor")])
+# 0006 is gone: since Swift 6.4 upstream calls swift_task_deinitOnExecutor with no substitutions.
 # 0007: on wasm, a message to a receiver that may be nil selects a do-nothing IMP of the
 # message's own type (WebAssembly traps on an indirect call of another type; the runtime's one
 # nil IMP is id (id, SEL)). After the 0001 edits above, which add the lookup.
@@ -604,6 +595,36 @@ patch("swift/lib/AST/ASTContext.cpp", [
   conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));
 """, 'conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));'),
 ])
+# Swift 6.4 looks CGFloat up for the implicit Double conversions through ASTContext::getCGFloatDecl
+# (KnownSDKTypes.def), which searches Foundation only; fall back to WebCGFloat there too.
+patch("swift/lib/AST/ASTContext.cpp", [
+("""        } \\
+      } \\
+    } \\
+  } \\
+  \\
+  return getImpl().NAME##Decl; \\
+} \\
+""", """        } \\
+      } \\
+    } \\
+  } \\
+  /* libobjc-wasm: on WebAssembly CGFloat lives in WebCGFloat, the bottom \\
+   * module that the CoreGraphics and Foundation stand-ins build on. */ \\
+  if (!getImpl().NAME##Decl && StringRef(#NAME) == "CGFloat") { \\
+    if (ModuleDecl *M = getLoadedModule(getIdentifier("WebCGFloat"))) { \\
+      SmallVector<ValueDecl *, 1> decls; \\
+      M->lookupQualified(M, DeclNameRef(getIdentifier(#NAME)), SourceLoc(), \\
+                         NL_OnlyTypes, decls); \\
+      if (decls.size() == 1 && isa<DECLTYPE>(decls[0])) \\
+        getImpl().NAME##Decl = cast<DECLTYPE>(decls[0]); \\
+    } \\
+  } \\
+  \\
+  return getImpl().NAME##Decl; \\
+} \\
+""", "module that the CoreGraphics and Foundation stand-ins build on. */"),
+])
 patch("swift/lib/ClangImporter/ImportDecl.cpp", [
 ("""  if (!M) {
     // User did not import the library module that contains the type we want to
@@ -657,17 +678,27 @@ if _G7_SIZE in _gtext:
 # so after an Xcode update it builds llbuild against the newest SDK, whose libc++ these LLVM
 # sources do not compile with. Take the SDK common.sh pins, as build-script-impl does (0003).
 patch("swift-driver/Utilities/build-script-helper.py", [
-("""    args.sysroot = call_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], verbose=args.verbose)
+("""        args.sysroot = call_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"],
+            verbose=args.verbose,
+        )
 """,
-"""    # libobjc-wasm: allow pinning an older macOS SDK (xcrun --sdk ignores SDKROOT)
-    args.sysroot = os.environ.get("SWIFT_BUILD_MACOS_SYSROOT") or call_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], verbose=args.verbose)
+"""        # libobjc-wasm: allow pinning an older macOS SDK (xcrun --sdk ignores SDKROOT)
+        args.sysroot = os.environ.get("SWIFT_BUILD_MACOS_SYSROOT") or call_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"],
+            verbose=args.verbose,
+        )
 """, "libobjc-wasm: allow pinning an older macOS SDK"),
 # The dependencies' CMake builds otherwise keep the sysroot their first configure cached.
-("""      base_cmake_flags.append('-DCMAKE_OSX_ARCHITECTURES=%s' % target.split('-')[0])
+("""            base_cmake_flags.append(
+                "-DCMAKE_OSX_ARCHITECTURES=%s" % target.split("-")[0]
+            )
 """,
-"""      base_cmake_flags.append('-DCMAKE_OSX_ARCHITECTURES=%s' % target.split('-')[0])
-      if args.sysroot:  # libobjc-wasm: the pinned SDK for the CMake builds too
-        base_cmake_flags.append('-DCMAKE_OSX_SYSROOT=%s' % args.sysroot)
+"""            base_cmake_flags.append(
+                "-DCMAKE_OSX_ARCHITECTURES=%s" % target.split("-")[0]
+            )
+            if args.sysroot:  # libobjc-wasm: the pinned SDK for the CMake builds too
+                base_cmake_flags.append("-DCMAKE_OSX_SYSROOT=%s" % args.sysroot)
 """, "libobjc-wasm: the pinned SDK for the CMake builds too"),
 ])
 

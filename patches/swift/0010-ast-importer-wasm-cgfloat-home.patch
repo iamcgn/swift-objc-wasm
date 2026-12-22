@@ -1,20 +1,37 @@
-From 1ac4dd313c2e4f758ca73f98cfdc83749f8943ad Mon Sep 17 00:00:00 2001
+From 11b1801cf9b9e456f4327e913c59ed5006c6e60b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Fri, 4 Dec 2026 19:11:54 +0000
-Subject: [PATCH] AST, ClangImporter: on wasm, CGFloat may live in WebCGFloat
+Date: Tue, 22 Dec 2026 06:55:54 +0000
+Subject: [PATCH] ast importer wasm cgfloat home
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- lib/AST/ASTContext.cpp           |  6 ++++++
+ lib/AST/ASTContext.cpp           | 17 +++++++++++++++++
  lib/AST/Type.cpp                 |  5 ++++-
  lib/ClangImporter/ImportDecl.cpp | 12 ++++++++++++
- 3 files changed, 22 insertions(+), 1 deletion(-)
+ 3 files changed, 33 insertions(+), 1 deletion(-)
 
 diff --git a/lib/AST/ASTContext.cpp b/lib/AST/ASTContext.cpp
-index ec1809a8..0ee119f4 100644
+index 4a3ca8058c0..c1a779b4a31 100644
 --- a/lib/AST/ASTContext.cpp
 +++ b/lib/AST/ASTContext.cpp
-@@ -6415,6 +6415,11 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+@@ -1432,6 +1432,17 @@ DECLTYPE *ASTContext::get##NAME##Decl() const { \
+       } \
+     } \
+   } \
++  /* libobjc-wasm: on WebAssembly CGFloat lives in WebCGFloat, the bottom \
++   * module that the CoreGraphics and Foundation stand-ins build on. */ \
++  if (!getImpl().NAME##Decl && StringRef(#NAME) == "CGFloat") { \
++    if (ModuleDecl *M = getLoadedModule(getIdentifier("WebCGFloat"))) { \
++      SmallVector<ValueDecl *, 1> decls; \
++      M->lookupQualified(M, DeclNameRef(getIdentifier(#NAME)), SourceLoc(), \
++                         NL_OnlyTypes, decls); \
++      if (decls.size() == 1 && isa<DECLTYPE>(decls[0])) \
++        getImpl().NAME##Decl = cast<DECLTYPE>(decls[0]); \
++    } \
++  } \
+   \
+   return getImpl().NAME##Decl; \
+ } \
+@@ -6562,6 +6573,11 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
        addTrivial(Id_CGFloat, coreFoundation);
      }
  
@@ -26,7 +43,7 @@ index ec1809a8..0ee119f4 100644
      // Pull SIMD types of size 2...4 from the SIMD module, if it exists.
      if (auto simd = getLoadedModule(Id_simd)) {
  #define MAP_SIMD_TYPE(BASENAME, _, __)                                  \
-@@ -6462,6 +6467,7 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+@@ -6609,6 +6625,7 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
    conditionallyAddTrivial(nominal, getSwiftId(KnownFoundationEntity::NSZone), Id_ObjectiveC, true);
    conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreGraphics"));
    conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreFoundation"));
@@ -35,10 +52,10 @@ index ec1809a8..0ee119f4 100644
    {                                                                            \
      char name[] = #BASENAME "0";                                               \
 diff --git a/lib/AST/Type.cpp b/lib/AST/Type.cpp
-index 82da1db0..de920f40 100644
+index 08754c4bb85..59d5ff47718 100644
 --- a/lib/AST/Type.cpp
 +++ b/lib/AST/Type.cpp
-@@ -1300,9 +1300,12 @@ bool TypeBase::isCGFloat() {
+@@ -1304,9 +1304,12 @@ bool TypeBase::isCGFloat() {
    auto *module = DC->getParentModule();
    // On macOS `CGFloat` is part of a `CoreGraphics` module,
    // but on Linux it could be found in `Foundation`.
@@ -53,10 +70,10 @@ index 82da1db0..de920f40 100644
  }
  
 diff --git a/lib/ClangImporter/ImportDecl.cpp b/lib/ClangImporter/ImportDecl.cpp
-index f1dd4395..dc7bb9e1 100644
+index 5a7272a4a26..61827fb6201 100644
 --- a/lib/ClangImporter/ImportDecl.cpp
 +++ b/lib/ClangImporter/ImportDecl.cpp
-@@ -450,6 +450,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
+@@ -440,6 +440,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
    else
      M = Impl.getNamedModule(SwiftModuleName);
  
@@ -69,7 +86,7 @@ index f1dd4395..dc7bb9e1 100644
    if (!M) {
      // User did not import the library module that contains the type we want to
      // substitute.
-@@ -465,6 +471,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
+@@ -455,6 +461,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
      SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
    }
  
@@ -82,6 +99,3 @@ index f1dd4395..dc7bb9e1 100644
    if (!SwiftType && !CanBeMissing) {
      // The required type is not defined in the standard library.
      // The required type is not defined in the library, or the user has not
--- 
-2.43.0
-

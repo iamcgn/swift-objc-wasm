@@ -2,7 +2,7 @@
 # swift-objc-wasm — Copyright 2026 Corey Earwood and the swift-objc-wasm contributors
 # SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
 # Build libxml2.a for wasm32-unknown-wasip1 from the libxml2 checkout that update-checkout pins
-# for swift-6.3.3-RELEASE (v2.11.5), with the options swift.org's wasm SDK uses plus the HTML
+# for swift-6.4.4-RELEASE (v2.11.5), with the options swift.org's wasm SDK uses plus the HTML
 # parser and serializer, which Apple's SDK has and packages such as Kanna call
 # (htmlReadMemory, htmlNodeDump). The library is static: wasm-ld takes it only into an app
 # whose module map links "xml2" (the SDK's `libxml2` module), so other apps carry none of it.
@@ -15,7 +15,7 @@ SWIFT_SOURCE=${SWIFT_SOURCE:-$HOME/Development/swift-source}
 BUILD_ROOT=${BUILD_ROOT:-$SWIFT_SOURCE/build/objc-wasm}
 CLANG=${CLANG:-$BUILD_ROOT/llvm-macosx-arm64/bin/clang}
 TOOLBIN="$(dirname "$CLANG")"
-BUNDLE=${BUNDLE:-$HOME/.swiftpm/swift-sdks/swift-6.3.3-RELEASE_wasm.artifactbundle/swift-6.3.3-RELEASE_wasm/wasm32-unknown-wasip1}
+BUNDLE=${BUNDLE:-$HOME/.swiftpm/swift-sdks/swift-6.4.4-RELEASE_wasm.artifactbundle/swift-6.4.4-RELEASE_wasm/wasm32-unknown-wasip1}
 SOURCE=${SOURCE:-$SWIFT_SOURCE/libxml2}
 WORK=${WORK:-$BUILD_ROOT/libxml2-wasm32-wasip1}
 OUT=${OUT:-$WORK/install}

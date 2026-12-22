@@ -5,10 +5,10 @@
 # to include the Objective-C tests.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-CLANG=${CLANG:-$HOME/Library/Developer/Toolchains/swift-6.3.3-RELEASE.xctoolchain/usr/bin/clang}
+CLANG=${CLANG:-$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin/clang}
 TOOLBIN="$(dirname "$CLANG")"
-WASMKIT=${WASMKIT:-$HOME/Library/Developer/Toolchains/swift-6.3.3-RELEASE.xctoolchain/usr/bin/wasmkit}
-BUNDLE=${BUNDLE:-$HOME/.swiftpm/swift-sdks/swift-6.3.3-RELEASE_wasm.artifactbundle/swift-6.3.3-RELEASE_wasm/wasm32-unknown-wasip1}
+WASMKIT=${WASMKIT:-$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin/wasmkit}
+BUNDLE=${BUNDLE:-$HOME/.swiftpm/swift-sdks/swift-6.4.4-RELEASE_wasm.artifactbundle/swift-6.4.4-RELEASE_wasm/wasm32-unknown-wasip1}
 OUT=${OUT:-$HERE/../build}
 WITH_OBJC=${WITH_OBJC:-0}
 FLAGS=(-target wasm32-unknown-wasip1 --sysroot "$BUNDLE/WASI.sdk"

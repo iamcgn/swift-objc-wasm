@@ -1,8 +1,28 @@
+From 243b9090c7b8b864f126b1e3ba3d948237f4a28a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:55:45 +0000
+Subject: [PATCH] stdlib objc interop on wasi
+
+---
+ stdlib/cmake/modules/AddSwiftStdlib.cmake      | 11 +++++++++++
+ stdlib/cmake/modules/SwiftSource.cmake         |  8 ++++++++
+ stdlib/public/CMakeLists.txt                   |  4 ++++
+ .../Resources/wasi/static-executable-args.lnk  |  1 +
+ .../public/SwiftShims/swift/shims/HeapObject.h |  2 +-
+ stdlib/public/SwiftShims/swift/shims/System.h  |  9 +++++++++
+ .../ObjCRuntimeGetImageNameFromClass.mm        |  6 ++++++
+ stdlib/public/runtime/SwiftObject.mm           | 18 ++++++++++++++++++
+ stdlib/public/runtime/WeakReference.h          |  3 +++
+ stdlib/public/stubs/FoundationHelpers.mm       | 12 ++++++++++++
+ .../swift_build_support/products/wasistdlib.py | 16 ++++++++++++++++
+ .../products/wasiswiftsdk.py                   | 10 ++++++++++
+ 12 files changed, 99 insertions(+), 1 deletion(-)
+
 diff --git a/stdlib/cmake/modules/AddSwiftStdlib.cmake b/stdlib/cmake/modules/AddSwiftStdlib.cmake
-index a615adb4ed2..f3fa33a48c1 100644
+index d538410690e..2fdb896a5b9 100644
 --- a/stdlib/cmake/modules/AddSwiftStdlib.cmake
 +++ b/stdlib/cmake/modules/AddSwiftStdlib.cmake
-@@ -384,6 +384,17 @@ function(_add_target_variant_c_compile_flags)
+@@ -386,6 +386,17 @@ function(_add_target_variant_c_compile_flags)
  
    if(NOT SWIFT_STDLIB_ENABLE_OBJC_INTEROP)
      list(APPEND result "-DSWIFT_OBJC_INTEROP=0")
@@ -21,10 +41,10 @@ index a615adb4ed2..f3fa33a48c1 100644
  
    if(SWIFT_STDLIB_COMPACT_ABSOLUTE_FUNCTION_POINTER)
 diff --git a/stdlib/cmake/modules/SwiftSource.cmake b/stdlib/cmake/modules/SwiftSource.cmake
-index 98ead31c28e..4b737e45b60 100644
+index 50191a26706..7cea06dab87 100644
 --- a/stdlib/cmake/modules/SwiftSource.cmake
 +++ b/stdlib/cmake/modules/SwiftSource.cmake
-@@ -626,6 +626,14 @@ function(_compile_swift_files
+@@ -633,6 +633,14 @@ function(_compile_swift_files
  
    if(NOT SWIFT_STDLIB_ENABLE_OBJC_INTEROP)
      list(APPEND swift_flags "-Xfrontend" "-disable-objc-interop")
@@ -40,10 +60,10 @@ index 98ead31c28e..4b737e45b60 100644
  
    if(SWIFT_STDLIB_EXPERIMENTAL_HERMETIC_SEAL_AT_LINK)
 diff --git a/stdlib/public/CMakeLists.txt b/stdlib/public/CMakeLists.txt
-index dc9db0d808d..0c8dfce4fd9 100644
+index 17cbc9aac66..689a30c7f50 100644
 --- a/stdlib/public/CMakeLists.txt
 +++ b/stdlib/public/CMakeLists.txt
-@@ -393,6 +393,10 @@ endif()
+@@ -413,6 +413,10 @@ endif()
  
  if(SWIFT_BUILD_SDK_OVERLAY OR (SWIFT_BUILD_TEST_SUPPORT_MODULES AND SWIFT_BUILD_DYNAMIC_SDK_OVERLAY_default))
    add_subdirectory(Platform)
@@ -66,7 +86,7 @@ index 59f938fbab3..11173f7166d 100644
  -lstdc++
  -lm
 diff --git a/stdlib/public/SwiftShims/swift/shims/HeapObject.h b/stdlib/public/SwiftShims/swift/shims/HeapObject.h
-index dc01fa061e7..307be09512b 100644
+index 6a6bffb2e1e..62ad72749fb 100644
 --- a/stdlib/public/SwiftShims/swift/shims/HeapObject.h
 +++ b/stdlib/public/SwiftShims/swift/shims/HeapObject.h
 @@ -237,7 +237,7 @@ static_assert(alignof(HeapObject) == alignof(void*),
@@ -112,17 +132,17 @@ index 4503f918626..df41bfe040e 100644
  
  #include "swift/Runtime/Metadata.h"
  
-@@ -381,4 +386,5 @@ static void patchGetImageNameInImage(const struct mach_header *mh,
+@@ -381,4 +386,5 @@ void swift::setUpObjCRuntimeGetImageNameFromClass() {
    }
  }
  
 +#endif // !defined(__wasm__)
  #endif // SWIFT_OBJC_INTEROP
 diff --git a/stdlib/public/runtime/SwiftObject.mm b/stdlib/public/runtime/SwiftObject.mm
-index acee3dc8244..c26b130c9e9 100644
+index 052914adc07..f3e91968f8e 100644
 --- a/stdlib/public/runtime/SwiftObject.mm
 +++ b/stdlib/public/runtime/SwiftObject.mm
-@@ -480,6 +480,23 @@ - (BOOL)isEqual:(id)other {
+@@ -480,6 +480,23 @@ STANDARD_OBJC_METHOD_IMPLS_FOR_SWIFT_OBJECTS
    return NO;
  }
  
@@ -146,7 +166,7 @@ index acee3dc8244..c26b130c9e9 100644
  - (id)performSelector:(SEL)aSelector {
    return ((id(*)(id, SEL))objc_msgSend)(self, aSelector);
  }
-@@ -493,6 +510,7 @@ - (id)performSelector:(SEL)aSelector withObject:(id)object1
+@@ -493,6 +510,7 @@ STANDARD_OBJC_METHOD_IMPLS_FOR_SWIFT_OBJECTS
    return ((id(*)(id, SEL, id, id))objc_msgSend)(self, aSelector, object1,
                                                                   object2);
  }
@@ -172,7 +192,7 @@ diff --git a/stdlib/public/stubs/FoundationHelpers.mm b/stdlib/public/stubs/Foun
 index 0443eddbfbb..73b738b019e 100644
 --- a/stdlib/public/stubs/FoundationHelpers.mm
 +++ b/stdlib/public/stubs/FoundationHelpers.mm
-@@ -41,6 +41,13 @@
+@@ -41,6 +41,13 @@ extern "C" bool _dyld_is_objc_constant(DyldObjCConstantKind kind,
                                         const void *addr) SWIFT_RUNTIME_WEAK_IMPORT;
  
  static void _initializeBridgingFunctionsImpl(void *ctxt) {
@@ -194,7 +214,7 @@ index 0443eddbfbb..73b738b019e 100644
  }
  
  static inline void initializeBridgingFunctions() {
-@@ -121,8 +129,12 @@ typedef _swift_shims_NSUInteger (*getLengthImplPtr)(id,
+@@ -121,8 +129,12 @@ _swift_stdlib_NSStringLengthOfBytesInEncodingTrampoline(id _Nonnull obj,
  
  __swift_uint8_t
  _swift_stdlib_dyld_is_objc_constant_string(const void *addr) {
@@ -207,21 +227,21 @@ index 0443eddbfbb..73b738b019e 100644
  }
  
  typedef const void * _Nullable (*createIndirectTaggedImplPtr)(id,
-diff --git a/utils/swift_build_support/swift_build_support/products/wasmstdlib.py b/utils/swift_build_support/swift_build_support/products/wasmstdlib.py
-index ca5f5a8580e..046c5a9da45 100644
---- a/utils/swift_build_support/swift_build_support/products/wasmstdlib.py
-+++ b/utils/swift_build_support/swift_build_support/products/wasmstdlib.py
-@@ -38,6 +38,9 @@ class WasmStdlib(cmake_product.CMakeProduct):
-         return self.args.build_wasmstdlib
+diff --git a/utils/swift_build_support/swift_build_support/products/wasistdlib.py b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
+index b99b56f1582..4357faca3b8 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasistdlib.py
++++ b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
+@@ -38,6 +38,9 @@ class WASIStdlib(cmake_product.CMakeProduct):
+         return self.args.build_wasistdlib
  
      def should_test(self, host_target):
 +        # libobjc-wasm: the interop build has no test-support modules yet.
 +        if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
 +            return False
-         return self.args.test_wasmstdlib
+         return self.args.test_wasistdlib
  
      def build(self, host_target):
-@@ -217,6 +220,19 @@ class WasmStdlib(cmake_product.CMakeProduct):
+@@ -219,6 +222,19 @@ class WASIStdlib(cmake_product.CMakeProduct):
  
      def add_extra_cmake_options(self):
          self.cmake_options.define('SWIFT_THREADING_PACKAGE:STRING', 'none')
@@ -241,11 +261,11 @@ index ca5f5a8580e..046c5a9da45 100644
  
      def test(self, host_target):
          self._test(host_target, 'wasm32-wasip1')
-diff --git a/utils/swift_build_support/swift_build_support/products/wasmswiftsdk.py b/utils/swift_build_support/swift_build_support/products/wasmswiftsdk.py
-index fcd47af2450..efbd52af681 100644
---- a/utils/swift_build_support/swift_build_support/products/wasmswiftsdk.py
-+++ b/utils/swift_build_support/swift_build_support/products/wasmswiftsdk.py
-@@ -58,6 +58,16 @@ class WasmSwiftSDK(product.Product):
+diff --git a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+index 316b3e5545f..7b8068536d4 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
++++ b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+@@ -58,6 +58,16 @@ class WASISwiftSDK(product.Product):
                         swift_resource_dir] + extra_swift_flags
          c_flags = ['-resource-dir', clang_resource_dir]
          cxx_flags = c_flags + ['-fno-exceptions']

@@ -10,7 +10,7 @@
 # so the bundle works on another Mac. tests/bundle-portability.sh checks that.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
-STOCK_TOOLCHAIN=${STOCK_TOOLCHAIN:-$HOME/Library/Developer/Toolchains/swift-6.3.3-RELEASE.xctoolchain}
+STOCK_TOOLCHAIN=${STOCK_TOOLCHAIN:-$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain}
 SWIFT_BUILD="$SWIFT_SOURCE/build/$BUILD_SUBDIR/swift-macosx-arm64"
 LLVM_BUILD="$SWIFT_SOURCE/build/$BUILD_SUBDIR/llvm-macosx-arm64"
 U="$TOOLCHAIN_DESTDIR/usr"

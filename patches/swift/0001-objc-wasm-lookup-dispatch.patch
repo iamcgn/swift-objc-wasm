@@ -1,8 +1,22 @@
+From c82d75219c92ada064fb421cda0a9768e033ce32 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:55:27 +0000
+Subject: [PATCH] objc wasm lookup dispatch
+
+---
+ include/swift/Runtime/RuntimeFunctions.def | 17 +++++
+ lib/IRGen/GenKeyPath.cpp                   | 10 ++-
+ lib/IRGen/GenObjC.cpp                      | 32 +++++++++-
+ lib/IRGen/IRGenSIL.cpp                     | 13 +++-
+ lib/IRGen/SwiftTargetInfo.cpp              |  3 +
+ lib/SILGen/SILGenFunction.cpp              | 72 ++++++++++++++++++++++
+ 6 files changed, 140 insertions(+), 7 deletions(-)
+
 diff --git a/include/swift/Runtime/RuntimeFunctions.def b/include/swift/Runtime/RuntimeFunctions.def
-index b5fb75228b8..12178b2a6a3 100644
+index b8919eb1fc2..769df58be15 100644
 --- a/include/swift/Runtime/RuntimeFunctions.def
 +++ b/include/swift/Runtime/RuntimeFunctions.def
-@@ -1971,6 +1971,23 @@ FUNCTION(ObjCAllocWithZone, objc2, objc_allocWithZone,
+@@ -1987,6 +1987,23 @@ FUNCTION(ObjCAllocWithZone, objc2, objc_allocWithZone,
           RETURNS(ObjCPtrTy), ARGS(ObjCClassPtrTy), ATTRS(NoUnwind),
           EFFECT(RuntimeEffect::Allocating),
           UNKNOWN_MEMEFFECTS)
@@ -48,10 +62,10 @@ index ce65f64c0d2..4d81e7379ea 100644
          idKind = KeyPathComponentHeader::Pointer;
          // FIXME: In non-JIT mode, ideally we would just refer to the selector
 diff --git a/lib/IRGen/GenObjC.cpp b/lib/IRGen/GenObjC.cpp
-index 85df58f9797..af44210962f 100644
+index aa971abf05e..ebe2297eeac 100644
 --- a/lib/IRGen/GenObjC.cpp
 +++ b/lib/IRGen/GenObjC.cpp
-@@ -794,16 +794,21 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+@@ -795,16 +795,21 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
  
    auto kind = methodInfo.getMessageKind();
  
@@ -75,7 +89,7 @@ index 85df58f9797..af44210962f 100644
      if (indirectResult && IGF.IGM.TargetInfo.ObjCUseStret) {
        switch (kind) {
        case ObjCMessageKind::Normal:
-@@ -831,7 +836,8 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+@@ -832,7 +837,8 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
      }
    }();
  
@@ -85,7 +99,7 @@ index 85df58f9797..af44210962f 100644
  
    // super.constructor references an instance method (even though the
    // decl is really a 'static' member). Similarly, destructors refer
-@@ -854,6 +860,26 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+@@ -855,6 +861,26 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
    Selector selector(method);
    llvm::Value *selectorValue = IGF.emitObjCSelectorRefLoad(selector.str());
  
@@ -113,10 +127,10 @@ index 85df58f9797..af44210962f 100644
        FunctionPointer::forDirect(FunctionPointer::Kind::Function, messenger,
                                   /*secondaryValue*/ nullptr, sig,
 diff --git a/lib/IRGen/IRGenSIL.cpp b/lib/IRGen/IRGenSIL.cpp
-index 11fe6bbeda9..0b5a60aaee5 100644
+index 1617e7d0cbe..c4b63bf3ef5 100644
 --- a/lib/IRGen/IRGenSIL.cpp
 +++ b/lib/IRGen/IRGenSIL.cpp
-@@ -5411,7 +5411,6 @@ void IRGenSILFunction::visitDynamicMethodBranchInst(DynamicMethodBranchInst *i){
+@@ -5449,7 +5449,6 @@ void IRGenSILFunction::visitDynamicMethodBranchInst(DynamicMethodBranchInst *i){
    llvm::Value *respondsToSelector
      = emitObjCSelectorRefLoad("respondsToSelector:");
    
@@ -124,7 +138,7 @@ index 11fe6bbeda9..0b5a60aaee5 100644
    llvm::Type *argTys[] = {
      IGM.ObjCPtrTy,
      IGM.Int8PtrTy,
-@@ -5419,8 +5418,16 @@ void IRGenSILFunction::visitDynamicMethodBranchInst(DynamicMethodBranchInst *i){
+@@ -5457,8 +5456,16 @@ void IRGenSILFunction::visitDynamicMethodBranchInst(DynamicMethodBranchInst *i){
    };
    auto respondsToSelectorTy = llvm::FunctionType::get(IGM.Int1Ty, argTys,
                                                        /*isVarArg*/ false);
@@ -144,10 +158,10 @@ index 11fe6bbeda9..0b5a60aaee5 100644
    call->setDoesNotThrow();
  
 diff --git a/lib/IRGen/SwiftTargetInfo.cpp b/lib/IRGen/SwiftTargetInfo.cpp
-index 54a0cdd84fc..2bbd0b00c69 100644
+index b8ed58763bd..9c7cead02c2 100644
 --- a/lib/IRGen/SwiftTargetInfo.cpp
 +++ b/lib/IRGen/SwiftTargetInfo.cpp
-@@ -194,6 +194,9 @@ static void configureWasm32(IRGenModule &IGM, const llvm::Triple &triple,
+@@ -197,6 +197,9 @@ static void configureWasm32(IRGenModule &IGM, const llvm::Triple &triple,
                              SwiftTargetInfo &target) {
    target.LeastValidPointerValue =
      SWIFT_ABI_WASM32_LEAST_VALID_POINTER;
@@ -158,10 +172,10 @@ index 54a0cdd84fc..2bbd0b00c69 100644
  
  /// Configure a default target.
 diff --git a/lib/SILGen/SILGenFunction.cpp b/lib/SILGen/SILGenFunction.cpp
-index 338d5fdec35..4521766a8d3 100644
+index cd9e41504c0..f9bdbe112a9 100644
 --- a/lib/SILGen/SILGenFunction.cpp
 +++ b/lib/SILGen/SILGenFunction.cpp
-@@ -1215,6 +1215,78 @@ void SILGenFunction::emitArtificialTopLevel(Decl *mainDecl) {
+@@ -1233,6 +1233,78 @@ void SILGenFunction::emitArtificialTopLevel(Decl *mainDecl) {
  
      auto *mainClass = cast<NominalTypeDecl>(mainDecl);
  

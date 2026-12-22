@@ -10,4 +10,4 @@ source "$(dirname "$0")/common.sh"
 export SWIFT_OBJC_WASM_RUNTIME=${SWIFT_OBJC_WASM_RUNTIME:-$HERE/runtime/build/install}
 [[ -f "$SWIFT_OBJC_WASM_RUNTIME/lib/libobjc.a" ]] || { echo "libobjc.a not found under $SWIFT_OBJC_WASM_RUNTIME; run runtime/build.sh first"; exit 1; }
 cd "$SWIFT_SOURCE"
-exec ./swift/utils/build-script "${COMMON_ARGS[@]}" --build-wasm-stdlib --skip-test-wasm-stdlib "$@"
+exec ./swift/utils/build-script "${COMMON_ARGS[@]}" --build-wasi-stdlib --skip-test-wasi-stdlib "$@"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # swift-objc-wasm — Copyright 2026 Corey Earwood and the swift-objc-wasm contributors
 # SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
-# Assemble the swift-6.3.3-RELEASE_wasm-objc Swift SDK artifactbundle from:
-#   - the stock swift-6.3.3-RELEASE_wasm bundle (WASI.sdk, clang resource dir, layout)
+# Assemble the swift-6.4.4-RELEASE_wasm-objc Swift SDK artifactbundle from:
+#   - the stock swift-6.4.4-RELEASE_wasm bundle (WASI.sdk, clang resource dir, layout)
 #   - the wasm stdlib built with interop (STDLIB_INSTALL: a swift_static dir)
 #   - FoundationEssentials & co. from the SDK-stage build dir (FOUNDATION_BUILD), if present
 #   - libobjc-wasm (OBJC_INSTALL: lib/libobjc.a + include/objc, include/Block)
@@ -11,12 +11,12 @@
 #   - the staged host toolchain (STAGED: toolchain-macosx-arm64/usr from stage-toolchain.sh)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION=${VERSION:-6.3.3}
+VERSION=${VERSION:-6.4.4}
 STOCK=${STOCK:-$HOME/.swiftpm/swift-sdks/swift-${VERSION}-RELEASE_wasm.artifactbundle}
 OUT=${OUT:-$HERE/build/swift-${VERSION}-RELEASE_wasm-objc.artifactbundle}
 BUILD_ROOT=${BUILD_ROOT:-$HOME/Development/swift-source/build/objc-wasm}
-STDLIB_INSTALL=${STDLIB_INSTALL:-$BUILD_ROOT/wasmstdlib-macosx-arm64/lib/swift_static}
-FOUNDATION_BUILD=${FOUNDATION_BUILD:-$BUILD_ROOT/wasmswiftsdk-macosx-arm64/foundation/wasm32-unknown-wasip1}
+STDLIB_INSTALL=${STDLIB_INSTALL:-$BUILD_ROOT/wasistdlib-macosx-arm64/lib/swift_static}
+FOUNDATION_BUILD=${FOUNDATION_BUILD:-$BUILD_ROOT/wasiswiftsdk-macosx-arm64/foundation/wasm32-unknown-wasip1}
 OBJC_INSTALL=${OBJC_INSTALL:-$HERE/runtime/build/install}
 STAGED=${STAGED:-$BUILD_ROOT/toolchain-macosx-arm64/usr}
 NAME="swift-${VERSION}-RELEASE_wasm-objc"
@@ -106,7 +106,7 @@ cp "$HERE/sdk/toolset.json" "$T/toolset.json"
 cp "$HERE/LICENSE.txt" "$HERE/NOTICE.txt" "$HERE/THIRD_PARTY_NOTICES.md" "$OUT/"
 {
   echo "swift-objc-wasm $(git -C "$HERE" describe --tags --always --dirty 2>/dev/null) ($(git -C "$HERE" rev-parse HEAD 2>/dev/null))"
-  echo "swift / llvm-project base: swift-6.3.3-RELEASE"
+  echo "swift / llvm-project base: swift-6.4.4-RELEASE"
   echo "patch series sha256: $(cat "$HERE"/patches/*/*.patch | shasum -a 256 | cut -d' ' -f1)"
   echo "assembled: $(date -u +%Y-%m-%dT%H:%M:%SZ) on $(uname -m)-$(uname -s | tr '[:upper:]' '[:lower:]')"
 } > "$OUT/VERSION"

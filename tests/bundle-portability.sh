@@ -7,7 +7,7 @@
 # the bundle. Usage: tests/bundle-portability.sh [bundle dir]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-B=${1:-$HERE/build/swift-6.3.3-RELEASE_wasm-objc.artifactbundle}
+B=${1:-$HERE/build/swift-6.4.4-RELEASE_wasm-objc.artifactbundle}
 [[ -d "$B" ]] || { echo "no bundle at $B"; exit 2; }
 bad=0
 while IFS= read -r f; do
@@ -26,5 +26,5 @@ while IFS= read -r f; do
   while read -r rp; do
     case "$rp" in @rpath*|@loader_path*|@executable_path*|/usr/lib/*|/System/*) ;; *) echo "$f has rpath $rp"; bad=1;; esac
   done < <(otool -l "$f" | awk '/LC_RPATH/ {getline; getline; print $2}')
-done < <(command find "$B/swift-6.3.3-RELEASE_wasm-objc/wasm32-unknown-wasip1/swift.xctoolchain" \( -type f -o -type l \) \( -path '*/usr/bin/*' -o -path '*/usr/lib/*' \) -not -path '*/swift_static/*' -not -path '*/lib/clang/*')
+done < <(command find "$B/swift-6.4.4-RELEASE_wasm-objc/wasm32-unknown-wasip1/swift.xctoolchain" \( -type f -o -type l \) \( -path '*/usr/bin/*' -o -path '*/usr/lib/*' \) -not -path '*/swift_static/*' -not -path '*/lib/clang/*')
 [[ $bad -eq 0 ]] && echo "PASS bundle portability: nothing loads from outside the bundle or macOS" || { echo "FAIL bundle portability"; exit 1; }
