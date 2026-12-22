@@ -1,24 +1,14 @@
-From aea925ae695872ed142d042df83a223e54d5269c Mon Sep 17 00:00:00 2001
+From a3ac2347d3555ac8de946cd929aee64d1dcdbd2c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Thu, 3 Dec 2026 19:52:16 +0000
-Subject: [PATCH] IRGen: on wasm, a message to nil calls a do-nothing IMP of
- its own type
+Date: Tue, 22 Dec 2026 06:55:53 +0000
+Subject: [PATCH] irgen nil receiver typed imp
 
-WebAssembly traps on an indirect call whose callee's type differs from the
-call's. objc_msgLookup answers a nil receiver with the runtime's one nil IMP,
-id (id, SEL), so a nil send of any other type trapped ("function signature
-mismatch"). The optimizer removes the nil check of optional?.objcMethod(),
-so this reached SwiftUI-2048's release build. A send whose receiver may be nil
-now selects a linkonce_odr function of the message's own type that answers
-zero and zeroes an indirect result.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  lib/IRGen/GenObjC.cpp | 68 +++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 68 insertions(+)
 
 diff --git a/lib/IRGen/GenObjC.cpp b/lib/IRGen/GenObjC.cpp
-index af442109..0b4ef25a 100644
+index ebe2297eeac..f6f91f6fdfd 100644
 --- a/lib/IRGen/GenObjC.cpp
 +++ b/lib/IRGen/GenObjC.cpp
 @@ -19,6 +19,8 @@
@@ -30,7 +20,7 @@ index af442109..0b4ef25a 100644
  
  #include "clang/AST/ASTContext.h"
  #include "clang/AST/GlobalDecl.h"
-@@ -776,6 +778,66 @@ static llvm::FunctionType *getMsgSendSuperTy(IRGenModule &IGM,
+@@ -777,6 +779,66 @@ static llvm::FunctionType *getMsgSendSuperTy(IRGenModule &IGM,
    return llvm::FunctionType::get(fnTy->getReturnType(), args, fnTy->isVarArg());
  }
  
@@ -97,7 +87,7 @@ index af442109..0b4ef25a 100644
  Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
                                    const ObjCMethod &methodInfo,
                                    llvm::Value *selfValue,
-@@ -874,6 +936,12 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+@@ -875,6 +937,12 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
      }();
      llvm::Value *imp =
          IGF.Builder.CreateCall(lookup, {receiverValue, selectorValue});
@@ -110,6 +100,3 @@ index af442109..0b4ef25a 100644
      auto impFn = FunctionPointer::createUnsigned(
          FunctionPointer::Kind::Function, imp, sig, /*useSignature*/ true);
      // The IMP takes the receiver itself, even for super sends.
--- 
-2.43.0
-

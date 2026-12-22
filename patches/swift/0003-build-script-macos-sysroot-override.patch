@@ -1,8 +1,17 @@
+From 5c5848f29b9a82d806220412ea31f793d6ad91c5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:55:45 +0000
+Subject: [PATCH] build script macos sysroot override
+
+---
+ utils/build-script-impl | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
 diff --git a/utils/build-script-impl b/utils/build-script-impl
-index eea97f24000..e6a41fb9cc5 100755
+index cba4dec220d..6a3271b791b 100755
 --- a/utils/build-script-impl
 +++ b/utils/build-script-impl
-@@ -739,7 +739,8 @@ function set_build_options_for_host() {
+@@ -742,7 +742,8 @@ function set_build_options_for_host() {
                  done
              fi
  

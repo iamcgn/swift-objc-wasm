@@ -5,8 +5,8 @@
 # ends in `.xfail` must fail to compile (a documented unsupported case).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SDK=${SDK:-swift-6.3.3-RELEASE_wasm-objc}
-WASMKIT=${WASMKIT:-$HOME/Library/Developer/Toolchains/swift-6.3.3-RELEASE.xctoolchain/usr/bin/wasmkit}
+SDK=${SDK:-swift-6.4.4-RELEASE_wasm-objc}
+WASMKIT=${WASMKIT:-$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin/wasmkit}
 status=0
 for pkg in "$HERE"/*/; do
   dir="$(basename "$pkg")"; name="${dir%.xfail}"

@@ -3,19 +3,19 @@
 # SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
 # The compiler-level checks from PLAN.md Phases 0 and 1, run against the patched host build:
 #  1. baseline: with interop off (the default on wasm) the patched swift-frontend and clang emit
-#     the same IR as the stock swift-6.3.3-RELEASE toolchain for a wasm32 input (llvm-diff);
+#     the same IR as the stock swift-6.4.4-RELEASE toolchain for a wasm32 input (llvm-diff);
 #  2. lit: swift/test/IRGen/objc_*.swift for Darwin (macOS arm64) pass with the patched frontend;
 #  3. an opaque result type with `if #available` branches compiles for wasm32 (patch swift/0004).
 # The host build has no macOS stdlib (--build-swift-*-stdlib=0), so lit borrows the stock
 # toolchain's resource dir; the build's lit.site.cfg names Xcode's macOS 27 SDK, whose Foundation
-# interface the 6.3.3 compiler cannot read (`-target-arch-variant`), so a copy pointing at the
+# interface the 6.3.3 compiler could not read (`-target-arch-variant`; recheck with 6.4.4), so a copy pointing at the
 # Command Line Tools' macOS 26 SDK is used. objc_properties.swift uses the bare `%swift`
 # substitution, which carries no resource dir, so its two RUN lines are repeated by hand.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/../toolchain/common.sh"
-STOCK=${STOCK:-$HOME/Library/Developer/Toolchains/swift-6.3.3-RELEASE.xctoolchain/usr}
-STOCK_WASM_SDK=${STOCK_WASM_SDK:-$(ls -d "$HOME"/Library/org.swift.swiftpm/swift-sdks/swift-6.3.3-RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1 | head -1)}
+STOCK=${STOCK:-$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr}
+STOCK_WASM_SDK=${STOCK_WASM_SDK:-$(ls -d "$HOME"/Library/org.swift.swiftpm/swift-sdks/swift-6.4.4-RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1 | head -1)}
 BUILD="$SWIFT_SOURCE/build/$BUILD_SUBDIR"
 PATCHED_FE="$BUILD/swift-macosx-arm64/bin/swift-frontend"
 PATCHED_CLANG="$BUILD/llvm-macosx-arm64/bin/clang"

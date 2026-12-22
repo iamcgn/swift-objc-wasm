@@ -1,5 +1,14 @@
+From f383499debc57811e1de39f1bba17438f92f5535 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:56:13 +0000
+Subject: [PATCH] objc wasm lookup dispatch and sections
+
+---
+ clang/lib/CodeGen/CGObjCMac.cpp | 105 +++++++++++++++++++++++++-------
+ 1 file changed, 82 insertions(+), 23 deletions(-)
+
 diff --git a/clang/lib/CodeGen/CGObjCMac.cpp b/clang/lib/CodeGen/CGObjCMac.cpp
-index 481954438717..faacfd43fb99 100644
+index 70f6452..4d76de4 100644
 --- a/clang/lib/CodeGen/CGObjCMac.cpp
 +++ b/clang/lib/CodeGen/CGObjCMac.cpp
 @@ -430,6 +430,22 @@ public:
@@ -25,7 +34,7 @@ index 481954438717..faacfd43fb99 100644
    llvm::FunctionCallee getSendStretFn(bool IsSuper) const {
      return IsSuper ? getMessageSendSuperStretFn() : getMessageSendStretFn();
    }
-@@ -2080,8 +2096,17 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
+@@ -2081,8 +2097,17 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
    bool RequiresNullCheck = false;
    bool RequiresSelValue = true;
  
@@ -44,7 +53,7 @@ index 481954438717..faacfd43fb99 100644
      assert(!IsSuper);
      Fn = GenerateDirectMethod(Method, Method->getClassInterface());
      // Direct methods will synthesize the proper `_cmd` internally,
-@@ -2108,12 +2133,14 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
+@@ -2109,12 +2134,14 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
    }
  
    // Cast function to proper signature
@@ -63,7 +72,7 @@ index 481954438717..faacfd43fb99 100644
      RequiresNullCheck = false;
  
    // Emit a null-check if there's a consumed argument other than the receiver.
-@@ -2132,7 +2159,24 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
+@@ -2133,7 +2160,24 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
    }
  
    llvm::CallBase *CallSite;
@@ -89,7 +98,7 @@ index 481954438717..faacfd43fb99 100644
    RValue rvalue =
        CGF.EmitCall(MSI.CallInfo, Callee, Return, ActualArgs, &CallSite);
  
-@@ -2146,6 +2190,17 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
+@@ -2147,6 +2191,17 @@ CodeGen::RValue CGObjCCommonMac::EmitMessageSend(
                               RequiresNullCheck ? Method : nullptr);
  }
  
@@ -107,7 +116,7 @@ index 481954438717..faacfd43fb99 100644
  static Qualifiers::GC GetGCAttrTypeForType(ASTContext &Ctx, QualType FQT,
                                             bool pointee = false) {
    // Note that GC qualification applies recursively to C pointer types
-@@ -2979,7 +3034,7 @@ llvm::Constant *CGObjCMac::GetOrEmitProtocol(const ObjCProtocolDecl *PD) {
+@@ -2980,7 +3035,7 @@ llvm::Constant *CGObjCMac::GetOrEmitProtocol(const ObjCProtocolDecl *PD) {
  
      Protocols[PD->getIdentifier()] = Entry;
    }
@@ -116,7 +125,7 @@ index 481954438717..faacfd43fb99 100644
  
    return Entry;
  }
-@@ -3505,7 +3560,7 @@ void CGObjCMac::GenerateClass(const ObjCImplementationDecl *ID) {
+@@ -3506,7 +3561,7 @@ void CGObjCMac::GenerateClass(const ObjCImplementationDecl *ID) {
      values.finishAndSetAsInitializer(GV);
      GV->setSection(Section);
      GV->setAlignment(CGM.getPointerAlign().getAsAlign());
@@ -125,7 +134,7 @@ index 481954438717..faacfd43fb99 100644
    } else
      GV = CreateMetadataVar(Name, values, Section, CGM.getPointerAlign(), true);
    DefinedClasses.push_back(GV);
-@@ -3571,7 +3626,7 @@ CGObjCMac::EmitMetaClass(const ObjCImplementationDecl *ID,
+@@ -3572,7 +3627,7 @@ CGObjCMac::EmitMetaClass(const ObjCImplementationDecl *ID,
                                        llvm::GlobalValue::PrivateLinkage);
    }
    GV->setSection("__OBJC,__meta_class,regular,no_dead_strip");
@@ -134,7 +143,7 @@ index 481954438717..faacfd43fb99 100644
  
    return GV;
  }
-@@ -4023,7 +4078,7 @@ CGObjCCommonMac::CreateMetadataVar(Twine Name, ConstantStructBuilder &Init,
+@@ -4024,7 +4079,7 @@ CGObjCCommonMac::CreateMetadataVar(Twine Name, ConstantStructBuilder &Init,
    if (!Section.empty())
      GV->setSection(Section);
    if (AddToUsed)
@@ -143,7 +152,7 @@ index 481954438717..faacfd43fb99 100644
    return GV;
  }
  
-@@ -4041,7 +4096,7 @@ llvm::GlobalVariable *CGObjCCommonMac::CreateMetadataVar(Twine Name,
+@@ -4042,7 +4097,7 @@ llvm::GlobalVariable *CGObjCCommonMac::CreateMetadataVar(Twine Name,
      GV->setSection(Section);
    GV->setAlignment(Align.getAsAlign());
    if (AddToUsed)
@@ -152,7 +161,7 @@ index 481954438717..faacfd43fb99 100644
    return GV;
  }
  
-@@ -4096,7 +4151,7 @@ CGObjCCommonMac::CreateCStringLiteral(StringRef Name, ObjCLabelType Type,
+@@ -4103,7 +4158,7 @@ CGObjCCommonMac::CreateCStringLiteral(StringRef Name, ObjCLabelType Type,
      GV->setSection(Section);
    GV->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
    GV->setAlignment(CharUnits::One().getAsAlign());
@@ -161,7 +170,7 @@ index 481954438717..faacfd43fb99 100644
  
    return GV;
  }
-@@ -4960,12 +5015,12 @@ std::string CGObjCCommonMac::GetSectionName(StringRef Section,
+@@ -4967,12 +5022,12 @@ std::string CGObjCCommonMac::GetSectionName(StringRef Section,
      return ("__DATA," + Section + "," + MachOAttributes).str();
    }
    case llvm::Triple::ELF:
@@ -175,7 +184,7 @@ index 481954438717..faacfd43fb99 100644
    case llvm::Triple::GOFF:
    case llvm::Triple::SPIRV:
    case llvm::Triple::XCOFF:
-@@ -5603,7 +5658,7 @@ void CGObjCMac::FinishModule() {
+@@ -5611,7 +5666,7 @@ void CGObjCMac::FinishModule() {
      values.addNullPointer(ObjCTypes.MethodDescriptionListPtrTy);
      values.addNullPointer(ObjCTypes.MethodDescriptionListPtrTy);
      values.finishAndSetAsInitializer(global);
@@ -184,7 +193,7 @@ index 481954438717..faacfd43fb99 100644
    }
  
    // Add assembler directives to add lazy undefined symbol references
-@@ -6094,7 +6149,7 @@ void CGObjCNonFragileABIMac::AddModuleClassList(
+@@ -6102,7 +6157,7 @@ void CGObjCNonFragileABIMac::AddModuleClassList(
        llvm::GlobalValue::PrivateLinkage, Init, SymbolName);
    GV->setAlignment(CGM.getDataLayout().getABITypeAlign(Init->getType()));
    GV->setSection(SectionName);
@@ -193,7 +202,7 @@ index 481954438717..faacfd43fb99 100644
  }
  
  void CGObjCNonFragileABIMac::FinishNonFragileABIModule() {
-@@ -6143,6 +6198,10 @@ void CGObjCNonFragileABIMac::FinishNonFragileABIModule() {
+@@ -6151,6 +6206,10 @@ void CGObjCNonFragileABIMac::FinishNonFragileABIModule() {
  /// except for the 19 selectors in the list, we generate 32bit-style
  /// message dispatch call for all the rest.
  bool CGObjCNonFragileABIMac::isVTableDispatchedSelector(Selector Sel) {
@@ -204,7 +213,7 @@ index 481954438717..faacfd43fb99 100644
    // At various points we've experimented with using vtable-based
    // dispatch for all methods.
    switch (CGM.getCodeGenOpts().getObjCDispatchMethod()) {
-@@ -6659,7 +6718,7 @@ void CGObjCNonFragileABIMac::GenerateCategory(const ObjCCategoryImplDecl *OCD) {
+@@ -6667,7 +6726,7 @@ void CGObjCNonFragileABIMac::GenerateCategory(const ObjCCategoryImplDecl *OCD) {
  
    llvm::GlobalVariable *GCATV =
        finishAndCreateGlobal(values, ExtCatName.str(), CGM);
@@ -213,7 +222,7 @@ index 481954438717..faacfd43fb99 100644
    if (Interface->hasAttr<ObjCClassStubAttr>())
      DefinedStubCategories.push_back(GCATV);
    else
-@@ -6774,7 +6833,7 @@ llvm::Constant *CGObjCNonFragileABIMac::emitMethodList(
+@@ -6782,7 +6841,7 @@ llvm::Constant *CGObjCNonFragileABIMac::emitMethodList(
    methodArray.finishAndAddTo(values);
  
    llvm::GlobalVariable *GV = finishAndCreateGlobal(values, prefix + name, CGM);
@@ -222,7 +231,7 @@ index 481954438717..faacfd43fb99 100644
    return GV;
  }
  
-@@ -6918,7 +6977,7 @@ CGObjCNonFragileABIMac::EmitIvarList(const ObjCImplementationDecl *ID) {
+@@ -6926,7 +6985,7 @@ CGObjCNonFragileABIMac::EmitIvarList(const ObjCImplementationDecl *ID) {
    const char *Prefix = "_OBJC_$_INSTANCE_VARIABLES_";
    llvm::GlobalVariable *GV = finishAndCreateGlobal(
        ivarList, Prefix + OID->getObjCRuntimeNameAsString(), CGM);
@@ -231,7 +240,7 @@ index 481954438717..faacfd43fb99 100644
    return GV;
  }
  
-@@ -7105,7 +7164,7 @@ llvm::Constant *CGObjCNonFragileABIMac::EmitProtocolList(
+@@ -7113,7 +7172,7 @@ llvm::Constant *CGObjCNonFragileABIMac::EmitProtocolList(
    values.fillPlaceholderWithInt(countSlot, ObjCTypes.LongTy, count);
  
    GV = finishAndCreateGlobal(values, Name, CGM);
@@ -240,7 +249,7 @@ index 481954438717..faacfd43fb99 100644
    return GV;
  }
  
-@@ -7396,7 +7455,7 @@ llvm::Value *CGObjCNonFragileABIMac::EmitClassRefFromId(
+@@ -7404,7 +7463,7 @@ llvm::Value *CGObjCNonFragileABIMac::EmitClassRefFromId(
      if (!ID || !ID->hasAttr<ObjCClassStubAttr>())
        Entry->setSection(SectionName);
  
@@ -249,7 +258,7 @@ index 481954438717..faacfd43fb99 100644
    }
  
    return EmitLoadOfClassRef(CGF, ID, Entry);
-@@ -7432,7 +7491,7 @@ CGObjCNonFragileABIMac::EmitSuperClassRef(CodeGenFunction &CGF,
+@@ -7440,7 +7499,7 @@ CGObjCNonFragileABIMac::EmitSuperClassRef(CodeGenFunction &CGF,
                                       "OBJC_CLASSLIST_SUP_REFS_$_");
      Entry->setAlignment(CGF.getPointerAlign().getAsAlign());
      Entry->setSection(SectionName);
@@ -258,7 +267,7 @@ index 481954438717..faacfd43fb99 100644
    }
  
    return EmitLoadOfClassRef(CGF, ID, Entry);
-@@ -7454,7 +7513,7 @@ llvm::Value *CGObjCNonFragileABIMac::EmitMetaClassRef(
+@@ -7462,7 +7521,7 @@ llvm::Value *CGObjCNonFragileABIMac::EmitMetaClassRef(
                                       MetaClassGV, "OBJC_CLASSLIST_SUP_REFS_$_");
      Entry->setAlignment(Align.getAsAlign());
      Entry->setSection(SectionName);
@@ -267,7 +276,7 @@ index 481954438717..faacfd43fb99 100644
    }
  
    return CGF.Builder.CreateAlignedLoad(ObjCTypes.ClassnfABIPtrTy, Entry, Align);
-@@ -7540,7 +7599,7 @@ ConstantAddress CGObjCNonFragileABIMac::EmitSelectorAddr(Selector Sel) {
+@@ -7548,7 +7607,7 @@ ConstantAddress CGObjCNonFragileABIMac::EmitSelectorAddr(Selector Sel) {
      Entry->setExternallyInitialized(true);
      Entry->setSection(SectionName);
      Entry->setAlignment(Align.getAsAlign());

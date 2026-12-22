@@ -1,18 +1,17 @@
-From d546a196d9502685206bc73d551700314068eb72 Mon Sep 17 00:00:00 2001
+From bf4da08199bc64aaa8c0ebb322c6ea9fdac2fcf8 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Fri, 4 Dec 2026 14:17:58 +0000
-Subject: [PATCH] Sema: on wasm, an @IBAction takes zero to two parameters, as
- on iOS
+Date: Tue, 22 Dec 2026 06:55:53 +0000
+Subject: [PATCH] sema wasm ibaction arity
 
 ---
  lib/Sema/TypeCheckAttr.cpp | 5 +++++
  1 file changed, 5 insertions(+)
 
 diff --git a/lib/Sema/TypeCheckAttr.cpp b/lib/Sema/TypeCheckAttr.cpp
-index 26dc5ee5..8193b851 100644
+index 264afcbe0ca..ac55f3670ca 100644
 --- a/lib/Sema/TypeCheckAttr.cpp
 +++ b/lib/Sema/TypeCheckAttr.cpp
-@@ -860,6 +860,11 @@ static bool isRelaxedIBAction(ASTContext &ctx) {
+@@ -908,6 +908,11 @@ static bool isRelaxedIBAction(ASTContext &ctx) {
    if (ctx.LangOpts.Target.isXROS())
      return true;
  
@@ -24,6 +23,3 @@ index 26dc5ee5..8193b851 100644
    return isiOS(ctx) || iswatchOS(ctx);
  }
  
--- 
-2.43.0
-

@@ -4,7 +4,7 @@
 # Clone swiftlang/swift and companions at the pinned release tag into $SWIFT_SOURCE (default
 # ~/Development/swift-source), then apply the patch series from ../patches.
 set -euo pipefail
-TAG=${TAG:-swift-6.3.3-RELEASE}
+TAG=${TAG:-swift-6.4.4-RELEASE}
 SWIFT_SOURCE=${SWIFT_SOURCE:-$HOME/Development/swift-source}
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$SWIFT_SOURCE" && cd "$SWIFT_SOURCE"

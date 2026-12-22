@@ -8,9 +8,9 @@
 #   WITH_OBJC=1  also compile src/foundation-lite/*.m and src/blocks (needs the patched clang)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-CLANG=${CLANG:-$HOME/Library/Developer/Toolchains/swift-6.3.3-RELEASE.xctoolchain/usr/bin/clang}
+CLANG=${CLANG:-$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin/clang}
 TOOLBIN="$(dirname "$CLANG")"
-BUNDLE=${BUNDLE:-$HOME/.swiftpm/swift-sdks/swift-6.3.3-RELEASE_wasm.artifactbundle/swift-6.3.3-RELEASE_wasm/wasm32-unknown-wasip1}
+BUNDLE=${BUNDLE:-$HOME/.swiftpm/swift-sdks/swift-6.4.4-RELEASE_wasm.artifactbundle/swift-6.4.4-RELEASE_wasm/wasm32-unknown-wasip1}
 OUT=${OUT:-$HERE/build}
 WITH_OBJC=${WITH_OBJC:-0}
 AR=${AR:-$TOOLBIN/llvm-ar}
