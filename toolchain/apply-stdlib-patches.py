@@ -23,6 +23,7 @@ def patch(path, edits):
     if changed:
         open(p, "w").write(s)
     print(("patched " if changed else "already patched ") + path)
+    return changed
 
 # C/C++/ObjC++ flags for the WASI runtime build with interop on.
 patch("swift/stdlib/cmake/modules/AddSwiftStdlib.cmake", [
@@ -422,4 +423,11 @@ extern void objc_getAssociatedObject(void);
 #endif
 """, "libobjc-wasm: the runtime's own types, which WebAssembly checks."),
 ])
+# The core module's build doesn't track that header, so an existing build tree keeps its old
+# references: keep the core source that calls through it newer than the header.
+shim = os.path.join(root, "swift/stdlib/public/SwiftShims/swift/shims/ObjCShims.h")
+user = os.path.join(root, "swift/stdlib/public/core/ArrayBuffer.swift")
+if os.path.getmtime(user) <= os.path.getmtime(shim):
+    os.utime(user)
+    print("touched swift/stdlib/public/core/ArrayBuffer.swift")
 print("done")
