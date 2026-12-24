@@ -21,6 +21,12 @@ for pkg in "$HERE"/*/; do
     grep -m1 -A2 "Assertion failed" <<<"$log"; grep -m1 -A20 "^Stack dump:" <<<"$log"
     status=1; continue
   fi
+  # wasm-ld swaps a call whose type differs from the definition's for a trap, so a mismatch
+  # between the SDK's own libraries fails the package even when its run never reaches the call.
+  if grep -q "function signature mismatch" <<<"$log"; then
+    echo "FAIL $name (link): $(grep "function signature mismatch" <<<"$log" | sed 's/.*mismatch: //' | sort -u | tr '\n' ' ')"
+    status=1; continue
+  fi
   if "$WASMKIT" run "$pkg/.build/debug/$name.wasm"; then echo "PASS $name"; else echo "FAIL $name (run)"; status=1; fi
 done
 # libxml2 is linked only into a package that imports it: LibXML2HTML carries its code, ObjCBasics none.
