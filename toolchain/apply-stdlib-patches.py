@@ -358,4 +358,68 @@ patch("swift-foundation/Sources/FoundationEssentials/ProcessInfo/ProcessInfo+API
 }
 """, "libobjc-wasm: a public init, as Apple's Foundation has."),
 ])
+# wasm-ld replaces a direct call whose type differs from the definition's with a trap
+# ("function signature mismatch" warnings). Apple's targets tolerate these differences; on
+# WebAssembly two of them are live calls and one is a function pointer the stdlib calls.
+# Builtin.swift declares _swift_setClassMetadata `-> Bool`; the runtime defines it void, so
+# bridging an array of class instances to NSArray trapped.
+patch("swift/stdlib/public/runtime/Casting.cpp", [
+("""SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+void _swift_setClassMetadata(const HeapMetadata *newClassMetadata,
+                             HeapObject* onObject,
+                             const Metadata *T) {
+  assert(T == newClassMetadata);
+  onObject->metadata = newClassMetadata;
+}
+""",
+"""SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+#if defined(__wasm__)
+// libobjc-wasm: the stdlib declares this `-> Bool`, and WebAssembly checks return types.
+bool
+#else
+void
+#endif
+_swift_setClassMetadata(const HeapMetadata *newClassMetadata,
+                             HeapObject* onObject,
+                             const Metadata *T) {
+  assert(T == newClassMetadata);
+  onObject->metadata = newClassMetadata;
+#if defined(__wasm__)
+  return true;
+#endif
+}
+""", "libobjc-wasm: the stdlib declares this `-> Bool`"),
+])
+# RuntimeShims.h declares _swift_stdlib_immortalize with the C convention, and every caller
+# (swift-collections' empty Deque and hash-tree singletons) calls it that way. The definition
+# uses the Swift convention, which on WebAssembly adds two parameters.
+patch("swift/stdlib/public/runtime/RefCount.cpp", [
+("""SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+void _swift_stdlib_immortalize(void *obj) {
+""",
+"""#if !defined(__wasm__)
+SWIFT_CC(swift)
+#endif
+// libobjc-wasm: the C convention its declaration in RuntimeShims.h has.
+SWIFT_RUNTIME_STDLIB_API
+void _swift_stdlib_immortalize(void *obj) {
+""", "libobjc-wasm: the C convention its declaration in RuntimeShims.h has."),
+])
+# The stdlib takes these two functions' addresses and calls them through casts; declare the
+# runtime's own types so the references match the definitions in libobjc.
+patch("swift/stdlib/public/SwiftShims/swift/shims/ObjCShims.h", [
+("""extern void objc_setAssociatedObject(void);
+extern void objc_getAssociatedObject(void);
+""",
+"""#if defined(__wasm__)
+// libobjc-wasm: the runtime's own types, which WebAssembly checks.
+extern void objc_setAssociatedObject(id _Nonnull object, const void * _Nonnull key,
+                                     id _Nullable value, __swift_uintptr_t policy);
+extern id _Nullable objc_getAssociatedObject(id _Nonnull object, const void * _Nonnull key);
+#else
+extern void objc_setAssociatedObject(void);
+extern void objc_getAssociatedObject(void);
+#endif
+""", "libobjc-wasm: the runtime's own types, which WebAssembly checks."),
+])
 print("done")
