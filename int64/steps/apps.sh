@@ -12,7 +12,7 @@ cat > $X/toolset.json <<J
   "linker": { "path": "wasm-ld" } }
 J
 echo "{\"artifacts\":{\"$N\":{\"type\":\"swiftSDK\",\"version\":\"0.0.1\",\"variants\":[{\"path\":\"$N/wasm32-unknown-wasip1/swift-sdk.json\"}]}},\"schemaVersion\":\"1.0\"}" > $O/info.json
-git config --global --unset-all http.https://github.com/.extraheader
+export GIT_CONFIG_GLOBAL=/w/anonymous.gitconfig; touch $GIT_CONFIG_GLOBAL   # the packages are public; the loop keeps the job token
 W=/w/web; mkdir -p $W; cd $W
 [ -d swiftui-web ] && { git -C swiftui-web fetch -q --depth 1 origin claude/int64; git -C swiftui-web reset -q --hard FETCH_HEAD; } || git clone -q --depth 1 -b claude/int64 https://github.com/iamcgn/swiftui-web
 [ -d easycrypto/app ] || { mkdir -p easycrypto; git clone -q https://github.com/mehrankmlf/EasyCrypto easycrypto/app; git -C easycrypto/app checkout -q befca355402723af02d7ba250edc37c85b3dcf72; ln -s ../swiftui-web easycrypto/web; }
