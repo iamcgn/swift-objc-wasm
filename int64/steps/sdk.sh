@@ -2,10 +2,11 @@
 # compiler and the library whose Int is 64 bits wide. For this Linux host only.
 source "$HERE/common.sh"
 V=swift-6.4.4-RELEASE
-D=$(ls -d ~/.swiftpm/swift-sdks ~/.config/swiftpm/swift-sdks 2>/dev/null | head -1)
+sdks() { dirname "$(find / -maxdepth 9 -type d -name "${V}_wasm.artifactbundle" -not -path "/proc/*" 2>/dev/null | head -1)"; }
+D=$(sdks)
 if [ ! -d "$D/${V}_wasm.artifactbundle" ]; then
   swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/$V/${V}_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
-  D=$(ls -d ~/.swiftpm/swift-sdks ~/.config/swiftpm/swift-sdks 2>/dev/null | head -1)
+  D=$(sdks)
 fi
 ls -d $D/*; STOCK=$D/${V}_wasm.artifactbundle/${V}_wasm/wasm32-unknown-wasip1
 for kind in int64 int32; do   # int32: the same compiler with the ordinary library, to compare with

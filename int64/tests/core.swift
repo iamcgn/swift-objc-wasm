@@ -32,7 +32,7 @@ func integers() {
   line("overflow", (Int.max.addingReportingOverflow(1), cap.multipliedReportingOverflow(by: cap), Int.min.subtractingReportingOverflow(1)))
   line("full", (cap.multipliedFullWidth(by: cap), UInt.max.multipliedFullWidth(by: 3), Int(5).dividingFullWidth((1, 7))))
   line("bits", (cap.leadingZeroBitCount, cap.trailingZeroBitCount, cap.nonzeroBitCount, cap.byteSwapped, UInt(cap).words.map { $0 }))
-  line("convert", (Int32(truncatingIfNeeded: cap), Int32(exactly: cap) as Any, Double(cap), Float(cap), Int(4.0e12), Int(exactly: 1e300) as Any, UInt(bitPattern: -1), Int(bitPattern: UInt.max)))
+  line("convert", (Int32(truncatingIfNeeded: cap), Int32(exactly: cap) as Any, Double(cap), Float(cap), Int(4.0e12), Int(exactly: 1e300 as Double) as Any, UInt(bitPattern: -1), Int(bitPattern: UInt.max)))
   line("parse", (Int("419320825566") as Any, Int("9223372036854775808") as Any, Int("-ff", radix: 16) as Any, UInt("18446744073709551615") as Any))
   line("format", (String(cap, radix: 16), String(cap, radix: 36, uppercase: true), "\(Int.min)", String(UInt.max, radix: 2)))
   line("i128", (Int128(cap) * Int128(cap), UInt128(UInt.max) << 40, Int(truncatingIfNeeded: Int128.max)))
