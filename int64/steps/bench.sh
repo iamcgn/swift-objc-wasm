@@ -1,7 +1,7 @@
 # The same Swift program with the full library: the released 32-bit SDK, and the 64-bit Int one.
 source "$HERE/common.sh"
 W=/w/bench; mkdir -p $W; P=$S/build/b/wasiswiftsdk-linux-x86_64/Toolchains; SYS=$S/build/b/wasi-sysroot/wasm32-wasip1/sysroot
-STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1" -not -path "/proc/*" 2>/dev/null | head -1)
+STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1" -not -path "/proc/*" 2>/dev/null | head -1 || true)
 C=(-target wasm32-unknown-wasip1 -static-stdlib -wmo -parse-as-library -O -enable-experimental-feature Extern -Xclang-linker -mexec-model=reactor -Xlinker --export=bench "$HERE/probe/bench.swift")
 /usr/bin/swiftc "${C[@]}" -sdk $STOCK/WASI.sdk -resource-dir $STOCK/swift.xctoolchain/usr/lib/swift_static -o $W/int32.wasm
 $T/usr/bin/swiftc "${C[@]}" -enable-experimental-feature WideInt -sdk $SYS -resource-dir $P/wasm32-unknown-wasip1-wide/usr/lib/swift_static -o $W/int64.wasm

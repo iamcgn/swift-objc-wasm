@@ -4,9 +4,9 @@ W=/w/test; mkdir -p $W; cd "$HERE/tests"
 P=$S/build/b/wasiswiftsdk-linux-x86_64/Toolchains; SYS=$S/build/b/wasi-sysroot/wasm32-wasip1/sysroot
 R=${R:-$P/wasm32-unknown-wasip1-wide/usr/lib/swift_static}
 [ -d $R/wasi ] || R=$S/build/b/wasiwidestdlib-linux-x86_64/lib/swift_static
-STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1" -not -path "/proc/*" 2>/dev/null | head -1)
+STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1" -not -path "/proc/*" 2>/dev/null | head -1 || true)
 [ -n "$STOCK" ] || { for i in 1 2 3; do swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734 && break; done
-  STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1" -not -path "/proc/*" 2>/dev/null | head -1); }
+  STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1" -not -path "/proc/*" 2>/dev/null | head -1 || true); }
 # The library beside the released SDK's clang resources (its builtins library), without -lobjc.
 RES=$W/res; mkdir -p $RES; cp -R $R/wasi $R/shims $RES/; [ -e $RES/clang ] || cp -R $STOCK/swift.xctoolchain/usr/lib/swift_static/clang $RES/clang
 sed -i '/^-lobjc$/d' $RES/wasi/static-executable-args.lnk; R=$RES; [ -d $SYS/include ] || SYS=$STOCK/WASI.sdk
