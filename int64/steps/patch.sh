@@ -4,6 +4,8 @@ for repo in swift llvm-project wasi-libc swift-corelibs-foundation swift-foundat
   ls "$HERE"/patches/$repo-*.patch >/dev/null 2>&1 || continue
   [ "$repo" = swift ] || case " $(ls $S) " in *) [ -d "$S/$repo" ] || continue;; esac
   cd "$S/$repo"
+  # A tree unpacked from an archive has new inodes; without this git would rewrite every file.
+  git update-index -q --refresh || true
   git rev-parse -q --verify int64-base >/dev/null || git tag int64-base HEAD
   export GIT_INDEX_FILE=/tmp/index-$repo; rm -f $GIT_INDEX_FILE
   git read-tree int64-base
