@@ -31,6 +31,11 @@ scripts:
 `build-sdks.sh` applies the `2-library` patches only after the ordinary library is built, so that
 one comes from the same sources as the macOS SDK's.
 
+What source code sees with the 64-bit `Int`: `unsafeBitCast` between a pointer and an `Int` stops
+the program (`Int(bitPattern:)` works), a method that returns `Int` has the type encoding `q`, not
+`l`, and a C function pointer or struct with `size_t` in it shows `UInt32`. The `Distributed`
+module is not in its library.
+
 ## Licensing
 
 The patches are modifications of the upstream files, and their context lines are upstream

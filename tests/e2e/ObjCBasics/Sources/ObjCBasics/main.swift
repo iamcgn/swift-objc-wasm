@@ -41,7 +41,7 @@ check(s.count == 1, "perform Void method")
 // `perform` on a method returning a scalar yields the raw return value in the pointer slot,
 // as on Darwin; it is not an object and must not be retained (no takeUnretainedValue here).
 let scalarResult = s.perform(#selector(Base.describe))
-check(scalarResult.map { unsafeBitCast($0, to: Int.self) } == 11, "perform returning a scalar yields the value (11) in the result slot")
+check(scalarResult.map { Int(bitPattern: unsafeBitCast($0, to: UnsafeRawPointer.self)) } == 11, "perform returning a scalar yields the value (11) in the result slot")
 check(#selector(Base.newGame(_:)) == Selector("newGame:"), "selector interning")
 check(String(_sel: #selector(Base.describe)) == "describe", "selector name")
 s.flag = true

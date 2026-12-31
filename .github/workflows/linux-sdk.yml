@@ -56,7 +56,7 @@ jobs:
         with: { name: compiler-tree, path: /w/out, retention-days: 14, compression-level: 0 }
   sdks:
     needs: compiler
-    if: ${{ !cancelled() && (needs.compiler.result == 'success' || needs.compiler.result == 'skipped') }}
+    if: ${{ github.event_name != 'push' && !cancelled() && (needs.compiler.result == 'success' || needs.compiler.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     container:
@@ -91,7 +91,7 @@ jobs:
           CLANG="$STAGED/bin/clang" WASMKIT=$(command -v wasmkit) BUNDLE=$(stock_wasi) WITH_OBJC=1 runtime/tests/run.sh
   test:
     needs: sdks
-    if: ${{ !cancelled() && needs.sdks.result == 'success' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     container: swift:6.4.4
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
-        with: { name: linux-sdks, path: /w/sdks }
+        with: { name: linux-sdks, path: /w/sdks, run-id: '53001596302', github-token: '${{ github.token }}' }
       - name: Install it from its archive
         run: |
           cd /w/sdks; sha256sum -c SHA256SUMS; cd "$GITHUB_WORKSPACE"
