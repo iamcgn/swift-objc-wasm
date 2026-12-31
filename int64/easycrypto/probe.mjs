@@ -19,12 +19,20 @@ page.on('console', m => { if (m.type() === 'error') problems.push('console: ' + 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 await page.route('**/api.coingecko.com/**', r => { asked.push(r.request().url());
   return r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify(/page=1(&|$)/.test(r.request().url()) ? coins : []) }); });
-await page.route('**/*.coingecko.com/*.png', r => r.fulfill({ headers: cors, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="orange"/></svg>' }));
+// Icons as CoinGecko sends them: PNGs. (UIImage(data:) reads no SVG, on a phone either.)
+import zlib from 'node:zlib';
+const png = (r, g, b, n = 64) => { const crc = d => { const o = Buffer.alloc(4); o.writeUInt32BE(zlib.crc32(d)); return o; };
+  const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const x = Buffer.concat([Buffer.from(t), d]); return Buffer.concat([l, x, crc(x)]); };
+  const h = Buffer.alloc(13); h.writeUInt32BE(n, 0); h.writeUInt32BE(n, 4); h[8] = 8; h[9] = 6;
+  const raw = Buffer.alloc(n * (n * 4 + 1)); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) raw.set([r, g, b, Math.hypot(x - n / 2, y - n / 2) < n / 2 - 1 ? 255 : 0], y * (n * 4 + 1) + 1 + x * 4);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', h), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]); };
+await page.route('**/*.coingecko.com/*.png', r => { asked.push('icon'); return r.fulfill({ headers: cors, contentType: 'image/png', body: png(247, 147, 26) }); });
 const texts = () => page.evaluate(() => (window.__swiftuiwebDebug?.displayList() ?? []).filter(c => c.startsWith('drawText')).map(c => { const m = c.match(/^drawText\("([^"]*)".*? at ([-\d.]+),([-\d.]+)/); return m ? [m[1], +m[2], +m[3]] : [c, 0, 0]; }));
 const wait = async f => { let t = []; for (let i = 0; i < 80 && !f(t); i++) { await page.waitForTimeout(250); t = await texts().catch(() => []); } return t; };
 const t0 = Date.now(); await page.goto(url);
 const list = await wait(t => t.some(x => /Bitcoin|BTC/i.test(x[0]))); console.log(name, browser.version(), 'list after', Date.now() - t0, 'ms:', JSON.stringify(list.map(x => x[0])));
-await page.screenshot({ path: join(out, name + '-list.png') });
+await page.waitForTimeout(2500); await page.screenshot({ path: join(out, name + '-list.png') });
+const images = await page.evaluate(() => (window.__swiftuiwebDebug?.displayList() ?? []).filter(c => /image/i.test(c))); console.log('images drawn:', images.length, JSON.stringify(images.slice(0, 6)));
 const row = list.find(x => /Ethereum/i.test(x[0])) ?? list.find(x => /ETH/i.test(x[0]));
 let detail = []; if (row) { await page.touchscreen.tap(row[1] + 10, row[2]); await page.waitForTimeout(1500); detail = await texts(); }
 console.log('detail:', JSON.stringify(detail.map(x => x[0]))); await page.screenshot({ path: join(out, name + '-detail.png') });
