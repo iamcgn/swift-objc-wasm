@@ -169,6 +169,19 @@ index fff9fd9..f41b443 100644
      guard let buffer = buffer, size > 0 else {
          return false // Invalid parameters
      }
+diff --git a/Sources/Foundation/NSLock.swift b/Sources/Foundation/NSLock.swift
+index a154e03..b32d1ff 100644
+--- a/Sources/Foundation/NSLock.swift
++++ b/Sources/Foundation/NSLock.swift
+@@ -517,7 +517,7 @@ private func timeSpecFrom(date: Date) -> timespec? {
+     let intervalNS = Int64(interval * Double(nsecPerSec))
+ 
+     return timespec(tv_sec: time_t(intervalNS / nsecPerSec),
+-                    tv_nsec: Int(intervalNS % nsecPerSec))
++                    tv_nsec: CLong(intervalNS % nsecPerSec))
+ }
+ #endif
+ 
 diff --git a/Sources/Foundation/NSLog.swift b/Sources/Foundation/NSLog.swift
 index ede4886..fd9c9e7 100644
 --- a/Sources/Foundation/NSLog.swift
@@ -389,3 +402,25 @@ index 2e0e892..dbf2642 100644
          if let value = scanInt64(representation: representation) {
              return Int(value)
          }
+diff --git a/Sources/Foundation/Thread.swift b/Sources/Foundation/Thread.swift
+index 7d7dda2..5d85e4f 100644
+--- a/Sources/Foundation/Thread.swift
++++ b/Sources/Foundation/Thread.swift
+@@ -160,7 +160,7 @@ open class Thread : NSObject {
+                     return modf(ti, integp)
+                 }
+                 __ts__.tv_sec = time_t(integ)
+-                __ts__.tv_nsec = Int(frac * 1000000000.0)
++                __ts__.tv_nsec = CLong(frac * 1000000000.0)
+             }
+             let _ = withUnsafePointer(to: &__ts__) { ts in
+                 nanosleep(ts, nil)
+@@ -196,7 +196,7 @@ open class Thread : NSObject {
+                     return modf(ti, integp)
+                 }
+                 __ts__.tv_sec = time_t(integ)
+-                __ts__.tv_nsec = Int(frac * 1000000000.0)
++                __ts__.tv_nsec = CLong(frac * 1000000000.0)
+             }
+             let _ = withUnsafePointer(to: &__ts__) { ts in
+                 nanosleep(ts, nil)
