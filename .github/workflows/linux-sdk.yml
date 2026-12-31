@@ -29,9 +29,11 @@ env:
   WASM_SDK_CHECKSUM: 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
   SWIFT_SOURCE: /w/swift-source
   HOME: /root
+defaults:
+  run: { shell: bash }   # a container job's own default is sh
 jobs:
   compiler:
-    if: inputs.compiler_run == ''
+    if: inputs.compiler_run == '' && github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     container:
@@ -72,7 +74,7 @@ jobs:
         with:
           name: compiler-tree
           path: /w/in
-          run-id: ${{ inputs.compiler_run || github.run_id }}
+          run-id: ${{ inputs.compiler_run || (github.event_name == 'push' && '52972790506') || github.run_id }}
           github-token: ${{ github.token }}
       - name: Unpack the compiler tree
         run: |
@@ -81,12 +83,12 @@ jobs:
           for r in swift llvm-project swift-foundation swift-experimental-string-processing; do git -C "$SWIFT_SOURCE/$r" update-index -q --refresh || true; done
       - name: The two SDKs
         run: toolchain/linux/build-sdks.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-sdks, path: "build/linux/*.tar.gz\nbuild/linux/SHA256SUMS", retention-days: 14, compression-level: 0 }
       - name: The runtime's own tests
         run: |
           . toolchain/linux/common.sh
           CLANG="$STAGED/bin/clang" WASMKIT=$(command -v wasmkit) BUNDLE=$(stock_wasi) WITH_OBJC=1 runtime/tests/run.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: linux-sdks, path: "build/linux/*.tar.gz\nbuild/linux/SHA256SUMS", retention-days: 14, compression-level: 0 }
   test:
     needs: sdks
     if: ${{ !cancelled() && needs.sdks.result == 'success' }}
