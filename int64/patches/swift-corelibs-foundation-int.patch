@@ -389,6 +389,21 @@ index d725d94..b35b34a 100644
  extension StringProtocol {
      //===--- Bridging Helpers -----------------------------------------------===//
      //===--------------------------------------------------------------------===//
+diff --git a/Sources/Foundation/NSSwiftRuntime.swift b/Sources/Foundation/NSSwiftRuntime.swift
+index 1276a03..0ba4294 100644
+--- a/Sources/Foundation/NSSwiftRuntime.swift
++++ b/Sources/Foundation/NSSwiftRuntime.swift
+@@ -256,7 +256,9 @@ internal func __CFInitializeSwift() {
+     __CFSwiftBridge.NSString.__getBytes = _CFSwiftStringGetBytes
+     __CFSwiftBridge.NSString._fastCStringContents = _CFSwiftStringFastCStringContents
+     __CFSwiftBridge.NSString._fastCharacterContents = _CFSwiftStringFastContents
+-    __CFSwiftBridge.NSString._getCString = _CFSwiftStringGetCString
++    __CFSwiftBridge.NSString._getCString = {
++        _CFSwiftStringGetCString($0, buffer: $1, maxLength: Int($2), encoding: $3)
++    }
+     __CFSwiftBridge.NSString._encodingCantBeStoredInEightBitCFString = _CFSwiftStringIsUnicode
+     
+     __CFSwiftBridge.NSMutableString.insertString = _CFSwiftStringInsert
 diff --git a/Sources/Foundation/ScannerAPI.swift b/Sources/Foundation/ScannerAPI.swift
 index 2e0e892..dbf2642 100644
 --- a/Sources/Foundation/ScannerAPI.swift
@@ -403,7 +418,7 @@ index 2e0e892..dbf2642 100644
              return Int(value)
          }
 diff --git a/Sources/Foundation/Thread.swift b/Sources/Foundation/Thread.swift
-index 7d7dda2..5d85e4f 100644
+index 7d7dda2..52163dd 100644
 --- a/Sources/Foundation/Thread.swift
 +++ b/Sources/Foundation/Thread.swift
 @@ -160,7 +160,7 @@ open class Thread : NSObject {
@@ -424,3 +439,20 @@ index 7d7dda2..5d85e4f 100644
              }
              let _ = withUnsafePointer(to: &__ts__) { ts in
                  nanosleep(ts, nil)
+@@ -353,11 +353,15 @@ open class Thread : NSObject {
+ #else
+     open var stackSize: Int {
+         get {
++#if hasFeature(WideInt)
++            var size: _PointerUInt = 0 // C's size_t
++#else
+             var size: Int = 0
++#endif
+             return withUnsafeMutablePointer(to: &_attr) { attr in
+                 withUnsafeMutablePointer(to: &size) { sz in
+                     pthread_attr_getstacksize(attr, sz)
+-                    return sz.pointee
++                    return Int(sz.pointee)
+                 }
+             }
+         }
