@@ -1,1 +1,1 @@
-cd /w/pre; ninja -t commands swift-stdlib-wasi-wasm32 | grep -E "swiftc|swift-frontend" | sed 's/ && /\n/g' | grep -E "module-name|swiftc" | cut -c1-3500 | head -40
+grep -vE "^ +[0-9]* \||^ *\||^$" /w/logs/apps.txt | cut -c1-900 | head -120; echo ======; tail -40 /w/logs/apps.txt | cut -c1-700
