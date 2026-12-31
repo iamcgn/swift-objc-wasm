@@ -2357,6 +2357,27 @@ index 1dc94030..85f71f22 100644
                                             const char **outName,
                                             void (**outFreeFunc)(const char *),
                                             const Metadata *T) {
+diff --git a/stdlib/public/runtime/SwiftHashableSupport.h b/stdlib/public/runtime/SwiftHashableSupport.h
+index e132cad3..47312f93 100644
+--- a/stdlib/public/runtime/SwiftHashableSupport.h
++++ b/stdlib/public/runtime/SwiftHashableSupport.h
+@@ -14,6 +14,7 @@
+ #define SWIFT_RUNTIME_SWIFT_HASHABLE_SUPPORT_H
+ 
+ #include "swift/Runtime/Metadata.h"
++#include "../SwiftShims/swift/shims/SwiftStdint.h"
+ #include <stdint.h>
+ 
+ namespace swift {
+@@ -33,7 +34,7 @@ bool _swift_stdlib_Hashable_isEqual_indirect(
+ 
+ /// Calls `Hashable.hashValue.get` through a `Hashable` witness table.
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_INTERNAL
+-intptr_t _swift_stdlib_Hashable_hashValue_indirect(
++__swift_int_t _swift_stdlib_Hashable_hashValue_indirect(
+     const void *value, const Metadata *type, const HashableWitnessTable *wt);
+ 
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_INTERNAL
 diff --git a/stdlib/public/runtime/SwiftObject.mm b/stdlib/public/runtime/SwiftObject.mm
 index f3e91968..f71f8efe 100644
 --- a/stdlib/public/runtime/SwiftObject.mm

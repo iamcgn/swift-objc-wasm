@@ -10,7 +10,7 @@ if [ ! -d "$D/${V}_wasm.artifactbundle" ]; then
 fi
 ls -d $D/*; STOCK=$D/${V}_wasm.artifactbundle/${V}_wasm/wasm32-unknown-wasip1
 B=$S/build/b; L=linux-x86_64
-for kind in ${KINDS:-int64 int32 objc-int64}; do   # int32: the same compiler with the ordinary library, to compare with
+for kind in ${KINDS:-int64 int32 objc-int64 objc-int32}; do   # int32: the same compiler with the ordinary library, to compare with
   N=${V}_wasm-$kind; O=$D/$N.artifactbundle; X=$O/$N/wasm32-unknown-wasip1; U=$X/swift.xctoolchain/usr
   case $kind in
     objc-int64) P=$B/wasiwideobjcstdlib-$L;;
