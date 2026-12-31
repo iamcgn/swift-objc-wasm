@@ -229,6 +229,21 @@ index d7568f6b..7fc0a3cf 100644
          return continuationBits
  
        case .finished:
+diff --git a/stdlib/public/Cxx/libstdcxx/CMakeLists.txt b/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
+index 24679f35..f64a27cf 100644
+--- a/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
++++ b/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
+@@ -3,6 +3,10 @@ foreach(sdk ${SWIFT_SDKS})
+   if(NOT sdk IN_LIST SWIFT_LIBSTDCXX_PLATFORMS)
+     continue()
+   endif()
++  # A compiler built without a standard library still imports libstdc++ itself.
++  if(NOT TARGET swift-stdlib-${SWIFT_SDK_${sdk}_LIB_SUBDIR})
++    add_custom_target(swift-stdlib-${SWIFT_SDK_${sdk}_LIB_SUBDIR})
++  endif()
+ 
+   set(module_dir "${SWIFTLIB_DIR}/${SWIFT_SDK_${sdk}_LIB_SUBDIR}")
+   set(module_dir_static "${SWIFTSTATICLIB_DIR}/${SWIFT_SDK_${sdk}_LIB_SUBDIR}")
 diff --git a/stdlib/public/Platform/Platform.swift b/stdlib/public/Platform/Platform.swift
 index 8c35ca3c..e7f88e81 100644
 --- a/stdlib/public/Platform/Platform.swift
