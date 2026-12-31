@@ -208,6 +208,36 @@ index d7568f6b..7fc0a3cf 100644
          return continuationBits
  
        case .finished:
+diff --git a/stdlib/public/Platform/Platform.swift b/stdlib/public/Platform/Platform.swift
+index 8c35ca3c..e7f88e81 100644
+--- a/stdlib/public/Platform/Platform.swift
++++ b/stdlib/public/Platform/Platform.swift
+@@ -227,7 +227,7 @@ public func ioctl(
+   _ request: UInt,
+   _ value: CInt
+ ) -> CInt {
+-  return _swift_stdlib_ioctl(fd, request, value)
++  return _swift_stdlib_ioctl(fd, CUnsignedLong(request), value)
+ }
+ 
+ public func ioctl(
+@@ -235,14 +235,14 @@ public func ioctl(
+   _ request: UInt,
+   _ ptr: UnsafeMutableRawPointer
+ ) -> CInt {
+-  return _swift_stdlib_ioctlPtr(fd, request, ptr)
++  return _swift_stdlib_ioctlPtr(fd, CUnsignedLong(request), ptr)
+ }
+ 
+ public func ioctl(
+   _ fd: CInt,
+   _ request: UInt
+ ) -> CInt {
+-  return _swift_stdlib_ioctl(fd, request, 0)
++  return _swift_stdlib_ioctl(fd, CUnsignedLong(request), 0)
+ }
+ 
+ // !os(Windows)
 diff --git a/stdlib/public/SwiftShims/swift/shims/FoundationShims.h b/stdlib/public/SwiftShims/swift/shims/FoundationShims.h
 index b11ffbe7..1e3bda7c 100644
 --- a/stdlib/public/SwiftShims/swift/shims/FoundationShims.h
