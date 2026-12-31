@@ -200,7 +200,7 @@ index d1303e4e..ce662922 100644
      out.add(emitCreateTaskGroup(IGF, substitutions, groupFlags));
      return;
 diff --git a/lib/IRGen/IRGenSIL.cpp b/lib/IRGen/IRGenSIL.cpp
-index 0c037286..c0c66ee6 100644
+index 0c037286..624c6bb2 100644
 --- a/lib/IRGen/IRGenSIL.cpp
 +++ b/lib/IRGen/IRGenSIL.cpp
 @@ -3811,7 +3811,9 @@ static void emitBuiltinCreateAsyncTask(IRGenSILFunction &IGF,
@@ -223,6 +223,17 @@ index 0c037286..c0c66ee6 100644
        respondsToSelectorTy, messenger, {object, respondsToSelector, loadSel});
    call->setDoesNotThrow();
  
+@@ -8848,5 +8850,10 @@ void IRGenSILFunction::visitAwaitAsyncContinuationInst(
+ 
+ void IRGenSILFunction::visitTypeValueInst(TypeValueInst *i) {
+   auto value = emitValueGenericRef(i->getParamType());
++  // Metadata holds the value in a pointer-sized word; Swift's Int can be wider.
++  auto schema = getTypeInfo(i->getType()).getSchema();
++  if (schema.size() == 1 && schema[0].isScalar() &&
++      schema[0].getScalarType()->isIntegerTy())
++    value = Builder.CreateSExtOrTrunc(value, schema[0].getScalarType());
+   setLoweredSingletonExplosion(i, value);
+ }
 diff --git a/lib/IRGen/SwiftTargetInfo.cpp b/lib/IRGen/SwiftTargetInfo.cpp
 index 9c7cead0..66047768 100644
 --- a/lib/IRGen/SwiftTargetInfo.cpp
