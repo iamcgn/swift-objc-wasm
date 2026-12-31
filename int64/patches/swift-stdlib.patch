@@ -96,6 +96,19 @@ index a24fb03f..d616f415 100644
  
  }
  
+diff --git a/stdlib/public/CMakeLists.txt b/stdlib/public/CMakeLists.txt
+index 689a30c7..0c313233 100644
+--- a/stdlib/public/CMakeLists.txt
++++ b/stdlib/public/CMakeLists.txt
+@@ -75,7 +75,7 @@ endif()
+ 
+ add_subdirectory(SwiftShims/swift/shims)
+ add_subdirectory(CommandLineSupport)
+-if(SWIFT_ENABLE_EXPERIMENTAL_CXX_INTEROP)
++if(SWIFT_ENABLE_EXPERIMENTAL_CXX_INTEROP AND (SWIFT_BUILD_DYNAMIC_STDLIB OR SWIFT_BUILD_STATIC_STDLIB))
+   add_subdirectory(Cxx)
+ else()
+   # SwiftCompilerSources rely on C++ interop, specifically on being able to
 diff --git a/stdlib/public/CommandLineSupport/CommandLine.cpp b/stdlib/public/CommandLineSupport/CommandLine.cpp
 index 4056e7e7..bf674460 100644
 --- a/stdlib/public/CommandLineSupport/CommandLine.cpp
@@ -229,20 +242,6 @@ index d7568f6b..7fc0a3cf 100644
          return continuationBits
  
        case .finished:
-diff --git a/stdlib/public/Cxx/CMakeLists.txt b/stdlib/public/Cxx/CMakeLists.txt
-index 402f2114..50b77f1e 100644
---- a/stdlib/public/Cxx/CMakeLists.txt
-+++ b/stdlib/public/Cxx/CMakeLists.txt
-@@ -44,6 +44,8 @@ add_swift_target_library(swiftCxx STATIC NO_LINK_NAME IS_STDLIB IS_SWIFT_ONLY
-     INSTALL_BINARY_SWIFTMODULE NON_DARWIN_ONLY
-     INSTALL_WITH_SHARED)
- 
--add_subdirectory(libstdcxx)
-+if(SWIFT_BUILD_DYNAMIC_STDLIB OR SWIFT_BUILD_STATIC_STDLIB) # or there is no library to add it to
-+  add_subdirectory(libstdcxx)
-+endif()
- add_subdirectory(std)
- add_subdirectory(cxxshim)
 diff --git a/stdlib/public/Platform/Platform.swift b/stdlib/public/Platform/Platform.swift
 index 8c35ca3c..e7f88e81 100644
 --- a/stdlib/public/Platform/Platform.swift
