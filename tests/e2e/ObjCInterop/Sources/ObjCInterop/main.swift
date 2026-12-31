@@ -92,9 +92,9 @@ if let m1 = class_getInstanceMethod(Greeter.self, #selector(Greeter.hello)),
 }
 let added: @convention(c) (AnyObject, Selector) -> Int = { _, _ in 77 }
 let addedSel = Selector(("addedAnswer"))
-check(class_addMethod(Greeter.self, addedSel, unsafeBitCast(added, to: IMP.self), "l@:"), "class_addMethod with a Swift function")
+check(class_addMethod(Greeter.self, addedSel, unsafeBitCast(added, to: IMP.self), MemoryLayout<Int>.size == 8 ? "q@:" : "l@:"), "class_addMethod with a Swift function")
 check(g.responds(to: addedSel), "the added method is found")
-check(g.perform(addedSel).map { unsafeBitCast($0, to: Int.self) } == 77, "the added method runs")
+check(g.perform(addedSel).map { Int(bitPattern: unsafeBitCast($0, to: UnsafeRawPointer.self)) } == 77, "the added method runs")
 
 // Associated objects keep their value alive until the owner goes away.
 final class Tag: NSObject { let text: String; init(_ text: String) { self.text = text } }

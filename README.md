@@ -111,6 +111,25 @@ sdk/assemble-artifactbundle.sh && swift sdk install build/swift-6.4.4-RELEASE_wa
 
 `SWIFT_SOURCE` defaults to `~/Development/swift-source`.
 
+### For Linux hosts, and with a 64-bit Int
+
+`toolchain/linux` builds the SDK for a Linux x86_64 host in the `swift:6.4.4` container
+(`.github/workflows/linux-sdk.yml`: about two and a half hours for the compiler, then the
+libraries, then the checks from the release archives in a clean container). It makes two:
+
+- `swift-6.4.4-RELEASE_wasm-objc`, the SDK above, its library built from the same sources;
+- `swift-6.4.4-RELEASE_wasm-objc-int64`, whose Swift `Int` and `UInt` are 64 bits wide, as on a
+  phone, over the same 32-bit memory. An app chooses it when it builds, for numbers over
+  2,147,483,647. `NSInteger` and `CFIndex` follow `Int`; pointers, `size_t` and C's `long` stay 32
+  bits. `patches/README.md` says how, `tests/int64` checks it.
+
+```sh
+toolchain/linux/apt.sh && toolchain/linux/install-sdk.sh <the stock wasm SDK's URL> <its checksum>
+toolchain/linux/build-compiler.sh && toolchain/linux/build-sdks.sh   # archives in build/linux
+```
+
+Their releases are tagged `linux-*`.
+
 ## Install a release
 
 Needs the swiftly `6.3.3` toolchain on macOS arm64; the bundle brings its own patched

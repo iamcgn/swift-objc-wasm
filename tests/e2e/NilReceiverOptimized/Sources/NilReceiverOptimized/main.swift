@@ -48,7 +48,7 @@ check(view.quad()?.d == 4, "quad()")
 
 // A message whose receiver is nil though its type says otherwise (as the optimizer may leave
 // one) answers zero.
-let none = unsafeBitCast(Int(0), to: Controller.self)
+let none = unsafeBitCast(OpaquePointer?.none, to: Controller.self)
 check(none.count() == 0, "count() to a nil Controller")
 check(none.scale(2) == 0, "scale(_:) to a nil Controller")
 none.willLayout()

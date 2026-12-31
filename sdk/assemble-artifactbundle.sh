@@ -9,6 +9,8 @@
 #   - libxml2 with HTML (LIBXML2_INSTALL, else built here by sdk/build-libxml2.sh) and the
 #     `libxml2` module map from sdk/libxml2
 #   - the staged host toolchain (STAGED: toolchain-macosx-arm64/usr from stage-toolchain.sh)
+# HOST_OS=linux takes a toolchain staged on Linux (toolchain/linux). INT64=1 is the variant
+# whose Swift Int is 64 bits wide (patches/int64); it has a NAME of its own.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION=${VERSION:-6.4.4}
@@ -19,7 +21,9 @@ STDLIB_INSTALL=${STDLIB_INSTALL:-$BUILD_ROOT/wasistdlib-macosx-arm64/lib/swift_s
 FOUNDATION_BUILD=${FOUNDATION_BUILD:-$BUILD_ROOT/wasiswiftsdk-macosx-arm64/foundation/wasm32-unknown-wasip1}
 OBJC_INSTALL=${OBJC_INSTALL:-$HERE/runtime/build/install}
 STAGED=${STAGED:-$BUILD_ROOT/toolchain-macosx-arm64/usr}
-NAME="swift-${VERSION}-RELEASE_wasm-objc"
+NAME=${NAME:-swift-${VERSION}-RELEASE_wasm-objc}
+HOST_OS=${HOST_OS:-macosx}
+INT64=${INT64:-0}
 STOCK_T="$STOCK/swift-${VERSION}-RELEASE_wasm/wasm32-unknown-wasip1"
 T="$OUT/$NAME/wasm32-unknown-wasip1"
 WASI_LIB="$T/swift.xctoolchain/usr/lib/swift_static/wasi"
@@ -82,8 +86,8 @@ n=$(find "$T" -name libxml2.a | wc -l | tr -d ' ')
 cp -R "$STAGED/bin" "$T/swift.xctoolchain/usr/"
 cp -R "$STAGED/lib/swift/host" "$T/swift.xctoolchain/usr/lib/swift/"
 cp -R "$STAGED/lib/clang" "$T/swift.xctoolchain/usr/lib/"
-cp -R "$STAGED/lib/swift/macosx" "$T/swift.xctoolchain/usr/lib/swift/"   # the stock driver's dylibs
-[[ -f "$STAGED/lib/libzstd.1.dylib" ]] && cp "$STAGED/lib/libzstd.1.dylib" "$T/swift.xctoolchain/usr/lib/"
+cp -R "$STAGED/lib/swift/$HOST_OS" "$T/swift.xctoolchain/usr/lib/swift/"   # the stock driver's dylibs
+[[ ! -f "$STAGED/lib/libzstd.1.dylib" ]] || cp "$STAGED/lib/libzstd.1.dylib" "$T/swift.xctoolchain/usr/lib/"
 
 # Bundle metadata.
 cat > "$OUT/info.json" <<JSON
@@ -100,6 +104,15 @@ cat > "$OUT/info.json" <<JSON
 JSON
 cp "$STOCK_T/swift-sdk.json" "$T/"
 cp "$HERE/sdk/toolset.json" "$T/toolset.json"
+if [[ "$INT64" == 1 ]]; then
+  python3 - "$T/toolset.json" <<'PY'
+import json, sys
+path = sys.argv[1]; toolset = json.load(open(path))
+toolset["swiftCompiler"]["extraCLIOptions"] += ["-enable-experimental-feature", "WideInt"]
+for c in ("cCompiler", "cxxCompiler"): toolset[c]["extraCLIOptions"].append("-DSWIFT_WIDE_INT=1")
+json.dump(toolset, open(path, "w"), indent=2)
+PY
+fi
 
 # License and provenance at the bundle root (see THIRD_PARTY_NOTICES.md for what the
 # bundle redistributes), and the exact sources this bundle was built from.
@@ -107,7 +120,7 @@ cp "$HERE/LICENSE.txt" "$HERE/NOTICE.txt" "$HERE/THIRD_PARTY_NOTICES.md" "$OUT/"
 {
   echo "swift-objc-wasm $(git -C "$HERE" describe --tags --always --dirty 2>/dev/null) ($(git -C "$HERE" rev-parse HEAD 2>/dev/null))"
   echo "swift / llvm-project base: swift-6.4.4-RELEASE"
-  echo "patch series sha256: $(cat "$HERE"/patches/*/*.patch | shasum -a 256 | cut -d' ' -f1)"
+  echo "patch series sha256: $(cat "$HERE"/patches/*/*.patch | $(command -v shasum >/dev/null && echo 'shasum -a 256' || echo sha256sum) | cut -d' ' -f1)"
   echo "assembled: $(date -u +%Y-%m-%dT%H:%M:%SZ) on $(uname -m)-$(uname -s | tr '[:upper:]' '[:lower:]')"
 } > "$OUT/VERSION"
 echo "assembled $OUT"

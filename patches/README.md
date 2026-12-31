@@ -17,6 +17,25 @@ same changes idempotently to a checkout made by `toolchain/checkout.sh`.
 | `swift/0009-sema-wasm-ibaction-arity.patch` | swiftlang/swift | Attribute checking: on wasm, an `@IBAction` method takes zero, one or two parameters, as on iOS (Clendar's parameterless actions were held to the macOS rule of exactly one) |
 | `swift/0010-ast-importer-wasm-cgfloat-home.patch` | swiftlang/swift | Type checking and the Clang importer: CGFloat may also live in a module named `WebCGFloat`, the bottom module below the CoreGraphics and Foundation stand-ins on wasm, so Double and CGFloat convert implicitly (SE-0307), CGFloat bridges trivially and a C `CGFloat` typedef imports as the Swift struct (GRDB and PureSwiftUI clashed with CGFloat as a Double alias) |
 
+Two more folders belong to the Linux build (`toolchain/linux`), and are applied after the two
+scripts:
+
+| Patch | Tree | What it does |
+|---|---|---|
+| `linux/swift-build.patch` | swiftlang/swift | build-script: no threads variant, tests or generated SDK; the released Foundation macros; a build directory of its own for the library with a 64-bit `Int` |
+| `int64/swift-1-compiler.patch` | swiftlang/swift | The experimental feature `WideInt`: `Int` and `UInt` are 64 bits on a target with 32-bit pointers, while `Builtin.Word`, pointers, metadata and C's `size_t` stay 32. The importer, SILGen, IRGen and the optimizer convert between them. A build without the feature gets the same code as before |
+| `int64/llvm-project-1-compiler.patch` | swiftlang/llvm-project | clang on wasm: fast enumeration's `NSUInteger` is the one the headers declare |
+| `int64/swift-2-library.patch` | swiftlang/swift | The standard library and runtime under `WideInt` and `SWIFT_WIDE_INT` |
+| `int64/swift-foundation-2-library.patch`, `int64/swift-experimental-string-processing-2-library.patch` | swiftlang/swift-foundation, swiftlang/swift-experimental-string-processing | The few places that take an `Int` for a pointer's width |
+
+`build-sdks.sh` applies the `2-library` patches only after the ordinary library is built, so that
+one comes from the same sources as the macOS SDK's.
+
+What source code sees with the 64-bit `Int`: `unsafeBitCast` between a pointer and an `Int` stops
+the program (`Int(bitPattern:)` works), a method that returns `Int` has the type encoding `q`, not
+`l`, and a C function pointer or struct with `size_t` in it shows `UInt32`. The `Distributed`
+module is not in its library.
+
 ## Licensing
 
 The patches are modifications of the upstream files, and their context lines are upstream

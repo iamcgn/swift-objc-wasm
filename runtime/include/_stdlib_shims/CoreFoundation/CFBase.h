@@ -11,10 +11,17 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#if defined(SWIFT_WIDE_INT)   /* Swift's Int is 64 bits wide, and these follow it. */
+typedef unsigned long long CFTypeID;
+typedef unsigned long long CFHashCode;
+typedef unsigned long long CFOptionFlags;
+typedef long long CFIndex;
+#else
 typedef unsigned long CFTypeID;
 typedef unsigned long CFHashCode;
 typedef unsigned long CFOptionFlags;
 typedef long CFIndex;
+#endif
 typedef const void *CFTypeRef;
 typedef const struct __CFString *CFStringRef;
 typedef struct __CFString *CFMutableStringRef;
