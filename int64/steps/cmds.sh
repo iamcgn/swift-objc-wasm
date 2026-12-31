@@ -1,1 +1,1 @@
-grep -vE "^ +[0-9]* \||^ *\||^$" /w/logs/apps.txt | cut -c1-900 | head -120; echo ======; tail -40 /w/logs/apps.txt | cut -c1-700
+for f in types-ninja pre-ninja; do echo "=== $f"; grep -nE -B14 -A14 "signal 6" /w/logs/$f.txt | cut -c1-500 | head -90; done
