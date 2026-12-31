@@ -1,0 +1,8 @@
+[{'name': 'EasyCrypto', 'repo': 'mehrankmlf/EasyCrypto', 'int64': True}]
+EasyCrypto: befca35540 94 files, 1 targets, missing imports []
+1 apps in 1 batches
+batches=[]
+int64_batches=[0]
+wrote /w/sw/pkg/Package.swift (1 targets, 94 files, CoreData trait)
+EasyCrypto EasyCrypto: ok (0 errors)
+swift-6.4.4-RELEASE_wasm-objc-int64 ok [('EasyCrypto', [('EasyCrypto', 'ok', 0)])]
