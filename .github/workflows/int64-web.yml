@@ -1,0 +1,38 @@
+name: 64-bit Int web baseline
+# swiftui-web's Counter and the test programs with the released toolchain on Linux: what the
+# 64-bit Int variant is measured against.
+on:
+  push:
+    branches: ['claude/int64*']
+    paths: ['int64/tests/**', '.github/workflows/int64-web.yml']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: { image: 'swift:6.4.4' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
+      - run: bash int64/tests/stock.sh
+  counter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: { image: 'swift:6.4.4' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: iamcgn/swiftui-web, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends brotli binaryen python3 git
+      - run: swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
+      - run: git config --global --add safe.directory '*'; scripts/build-wasm.sh Examples/Counter 2>&1 | tail -60
+      - run: |
+          cd Examples/Counter/.build/wasm/plugins/PackageToJS/outputs/Package; ls -l | head -30
+          for f in *.wasm; do echo "$f raw $(stat -c%s $f) brotli $(brotli -q 11 -c $f | wc -c)"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: counter32, path: Examples/Counter/.build/wasm/plugins/PackageToJS/outputs/Package, include-hidden-files: true, retention-days: 14 }
