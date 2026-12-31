@@ -70,6 +70,23 @@ index ac7f9bdb..e3a52b6d 100644
    case llvm::Triple::ArchType::riscv32:
      addPlatformConditionValue(PlatformConditionKind::Arch, "riscv32");
      break;
+diff --git a/lib/ClangImporter/ClangImporter.cpp b/lib/ClangImporter/ClangImporter.cpp
+index af14190b..60469154 100644
+--- a/lib/ClangImporter/ClangImporter.cpp
++++ b/lib/ClangImporter/ClangImporter.cpp
+@@ -572,6 +572,12 @@ void importer::getNormalInvocationArguments(
+     invocationArgStrs.insert(invocationArgStrs.end(), {"-D__swift_embedded__"});
+   }
+ 
++  // Tell the runtime's shims, and any C header that wants to know, that Int is
++  // 64 bits wide although pointers are not.
++  if (LangOpts.hasFeature(Feature::WideInt)) {
++    invocationArgStrs.push_back("-DSWIFT_WIDE_INT=1");
++  }
++
+   // Enable Position Independence.  `-fPIC` is not supported on Windows, which
+   // is implicitly position independent.
+   if (!triple.isOSWindows())
 diff --git a/lib/ClangImporter/ImportType.cpp b/lib/ClangImporter/ImportType.cpp
 index d48bebae..b5701b6a 100644
 --- a/lib/ClangImporter/ImportType.cpp
@@ -154,6 +171,19 @@ index d48bebae..b5701b6a 100644
    case ImportHint::NSUInteger:
      // When NSUInteger is used as an enum's underlying type or if it does not
      // come from a system module, make sure it stays unsigned.
+diff --git a/lib/ClangImporter/MappedTypes.def b/lib/ClangImporter/MappedTypes.def
+index ca7b63a7..4ee34976 100644
+--- a/lib/ClangImporter/MappedTypes.def
++++ b/lib/ClangImporter/MappedTypes.def
+@@ -102,6 +102,8 @@ MAP_STDLIB_TYPE("__swift_intptr_t", SignedWord, 0, "Int", false,
+                 DefineOnly)
+ MAP_STDLIB_TYPE("__swift_uintptr_t", UnsignedWord, 0, "UInt", false,
+                 DefineOnly)
++MAP_STDLIB_TYPE("__swift_int_t", SignedWord, 0, "Int", false, DoNothing)
++MAP_STDLIB_TYPE("__swift_uint_t", UnsignedWord, 0, "UInt", false, DoNothing)
+ 
+ // stddef.h types.
+ MAP_STDLIB_TYPE("ptrdiff_t", SignedWord,   0, "Int",  false, DefineOnly)
 diff --git a/lib/IRGen/GenBuiltin.cpp b/lib/IRGen/GenBuiltin.cpp
 index d1303e4e..ce662922 100644
 --- a/lib/IRGen/GenBuiltin.cpp

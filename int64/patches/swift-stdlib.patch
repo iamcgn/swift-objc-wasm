@@ -1,0 +1,1909 @@
+diff --git a/cmake/modules/SwiftHandleGybSources.cmake b/cmake/modules/SwiftHandleGybSources.cmake
+index e76f93e8..167364ca 100644
+--- a/cmake/modules/SwiftHandleGybSources.cmake
++++ b/cmake/modules/SwiftHandleGybSources.cmake
+@@ -114,6 +114,9 @@ function(handle_gyb_sources dependency_out_var_name sources_var_name)
+       CASE_64_BIT "8")
+     set(extra_gyb_flags "-DCMAKE_SIZEOF_VOID_P=${ptr_size}")
+   endif()
++  if(SWIFT_STDLIB_WIDE_INT)
++    list(APPEND extra_gyb_flags "-DSWIFT_WIDE_INT=1")
++  endif()
+ 
+   set(dependency_targets)
+   set(de_gybbed_sources)
+diff --git a/include/swift/Runtime/Concurrency.h b/include/swift/Runtime/Concurrency.h
+index 0c124644..96ea2f35 100644
+--- a/include/swift/Runtime/Concurrency.h
++++ b/include/swift/Runtime/Concurrency.h
+@@ -122,7 +122,7 @@ void swift_task_dealloc(void *ptr);
+ /// All allocations will be rounded to a multiple of MAX_ALIGNMENT;
+ /// if the job does not support allocation, this will return NULL.
+ SWIFT_EXPORT_FROM(swift_Concurrency) SWIFT_CC(swift)
+-void *swift_job_allocate(Job *job, size_t size);
++void *swift_job_allocate(Job *job, __swift_uint_t size);
+ 
+ /// Deallocate memory in a job.
+ ///
+@@ -670,7 +670,7 @@ void swift_task_removePriorityEscalationHandler(
+ SWIFT_EXPORT_FROM(swift_Concurrency) SWIFT_CC(swift)
+ NullaryContinuationJob*
+ swift_task_createNullaryContinuationJob(
+-    size_t priority,
++    __swift_uint_t priority,
+     AsyncTask *continuation);
+ 
+ SWIFT_EXPORT_FROM(swift_Concurrency)
+@@ -681,8 +681,8 @@ void swift_task_deinitOnExecutor(void *object, DeinitWorkFunction *work,
+ /// Report error about attempting to bind a task-local value from an illegal context.
+ SWIFT_EXPORT_FROM(swift_Concurrency) SWIFT_CC(swift)
+ void swift_task_reportIllegalTaskLocalBindingWithinWithTaskGroup(
+-    const unsigned char *file, uintptr_t fileLength,
+-    bool fileIsASCII, uintptr_t line);
++    const unsigned char *file, __swift_uint_t fileLength,
++    bool fileIsASCII, __swift_uint_t line);
+ 
+ /// Get a task local value from either the current task, or fallback task-local
+ /// storage.
+diff --git a/include/swift/Runtime/HeapObject.h b/include/swift/Runtime/HeapObject.h
+index 3c89c0e2..558c0d71 100644
+--- a/include/swift/Runtime/HeapObject.h
++++ b/include/swift/Runtime/HeapObject.h
+@@ -28,6 +28,7 @@
+ 
+ // Bring in the definition of HeapObject 
+ #include "swift/shims/HeapObject.h"
++#include "swift/shims/SwiftStdint.h"
+ #include "swift/shims/Visibility.h"
+ 
+ namespace swift {
+@@ -1128,7 +1129,7 @@ static inline bool swift_unknownObjectUnownedIsEqual(UnownedReference *ref,
+ 
+ struct TypeNamePair {
+   const char *data;
+-  uintptr_t length;
++  __swift_uint_t length;
+ };
+ 
+ /// Return the name of a Swift type represented by a metadata object.
+@@ -1144,7 +1145,7 @@ swift_getTypeName(const Metadata *type, bool qualified);
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+ TypeNamePair
+ swift_getFunctionFullNameFromMangledName(
+-        const char *mangledNameStart, uintptr_t mangledNameLength);
++        const char *mangledNameStart, __swift_uint_t mangledNameLength);
+ 
+ /// Return the human-readable full name of the mangled function name passed in.
+ /// func _getMangledTypeName(_ mangledName: UnsafePointer<UInt8>,
+diff --git a/stdlib/public/Concurrency/AsyncStream.cpp b/stdlib/public/Concurrency/AsyncStream.cpp
+index 57031e53..8beb964d 100644
+--- a/stdlib/public/Concurrency/AsyncStream.cpp
++++ b/stdlib/public/Concurrency/AsyncStream.cpp
+@@ -19,7 +19,7 @@ namespace swift {
+ // return the size in words for the given mutex primitive
+ SWIFT_CC(swift)
+ extern "C"
+-size_t _swift_async_stream_lock_size() {
++__swift_uint_t _swift_async_stream_lock_size() {
+   size_t words = sizeof(Mutex) / sizeof(void *);
+   if (words < 1) { return 1; }
+   return words;
+diff --git a/stdlib/public/Concurrency/Task.cpp b/stdlib/public/Concurrency/Task.cpp
+index c5a4a6bd..100bcfc9 100644
+--- a/stdlib/public/Concurrency/Task.cpp
++++ b/stdlib/public/Concurrency/Task.cpp
+@@ -1879,7 +1879,7 @@ static bool swift_task_hasActiveCancellationShieldImpl(AsyncTask *task) {
+ SWIFT_CC(swift)
+ static NullaryContinuationJob*
+ swift_task_createNullaryContinuationJobImpl(
+-    size_t priority,
++    __swift_uint_t priority,
+     AsyncTask *continuation) {
+   auto *job = swift_cxx_newObject<NullaryContinuationJob>(swift_task_getCurrent(),
+         static_cast<JobPriority>(priority), continuation);
+diff --git a/stdlib/public/Concurrency/Task.swift b/stdlib/public/Concurrency/Task.swift
+index f5079812..966c5c4d 100644
+--- a/stdlib/public/Concurrency/Task.swift
++++ b/stdlib/public/Concurrency/Task.swift
+@@ -1156,7 +1156,7 @@ func _reportUnexpectedExecutor(_ _filenameStart: Builtin.RawPointer,
+ 
+ @available(SwiftStdlib 5.1, *)
+ @_silgen_name("swift_task_getCurrentThreadPriority")
+-func _getCurrentThreadPriority() -> Int
++func _getCurrentThreadPriority() -> _PointerInt
+ 
+ @available(SwiftStdlib 6.2, *)
+ @_silgen_name("swift_task_getCurrentTaskName")
+diff --git a/stdlib/public/Concurrency/TaskAlloc.cpp b/stdlib/public/Concurrency/TaskAlloc.cpp
+index 1e98a2f7..9624c2e1 100644
+--- a/stdlib/public/Concurrency/TaskAlloc.cpp
++++ b/stdlib/public/Concurrency/TaskAlloc.cpp
+@@ -71,7 +71,7 @@ void swift::_swift_task_dealloc_specific(AsyncTask *task, void *ptr) {
+ void swift::swift_task_dealloc_through(void *ptr) {
+   allocator(swift_task_getCurrent()).deallocThrough(ptr);
+ }
+-void *swift::swift_job_allocate(Job *job, size_t size) {
++void *swift::swift_job_allocate(Job *job, __swift_uint_t size) {
+   if (!job->isAsyncTask())
+     return nullptr;
+ 
+diff --git a/stdlib/public/Concurrency/TaskLocal.cpp b/stdlib/public/Concurrency/TaskLocal.cpp
+index 31e5e87b..c85083e3 100644
+--- a/stdlib/public/Concurrency/TaskLocal.cpp
++++ b/stdlib/public/Concurrency/TaskLocal.cpp
+@@ -293,8 +293,8 @@ void TaskLocal::ValueItem::copyTo(AsyncTask *target) {
+ /// means of defence.
+ SWIFT_CC(swift)
+ static void swift_task_reportIllegalTaskLocalBindingWithinWithTaskGroupImpl(
+-    const unsigned char *file, uintptr_t fileLength,
+-    bool fileIsASCII, uintptr_t line) {
++    const unsigned char *file, __swift_uint_t fileLength,
++    bool fileIsASCII, __swift_uint_t line) {
+ 
+   char *message;
+   swift_asprintf(
+diff --git a/stdlib/public/Concurrency/TaskSleep.swift b/stdlib/public/Concurrency/TaskSleep.swift
+index d7568f6b..7fc0a3cf 100644
+--- a/stdlib/public/Concurrency/TaskSleep.swift
++++ b/stdlib/public/Concurrency/TaskSleep.swift
+@@ -75,7 +75,8 @@ extension Task where Success == Never, Failure == Never {
+           unsafe self = unsafe .notStarted
+         } else {
+           let continuation = unsafe unsafeBitCast(
+-            continuationBits, to: SleepContinuation.self)
++            _PointerUInt(truncatingIfNeeded: continuationBits),
++            to: SleepContinuation.self)
+           unsafe self = unsafe .activeContinuation(continuation)
+         }
+ 
+@@ -105,7 +106,7 @@ extension Task where Success == Never, Failure == Never {
+         return 0
+ 
+       case .activeContinuation(let continuation):
+-        let continuationBits = unsafe unsafeBitCast(continuation, to: UInt.self)
++        let continuationBits = unsafe UInt(unsafeBitCast(continuation, to: _PointerUInt.self))
+         return continuationBits
+ 
+       case .finished:
+diff --git a/stdlib/public/SwiftShims/swift/shims/FoundationShims.h b/stdlib/public/SwiftShims/swift/shims/FoundationShims.h
+index b11ffbe7..1e3bda7c 100644
+--- a/stdlib/public/SwiftShims/swift/shims/FoundationShims.h
++++ b/stdlib/public/SwiftShims/swift/shims/FoundationShims.h
+@@ -34,8 +34,8 @@ extern "C" {
+ #endif
+ 
+ typedef struct {
+-  __swift_intptr_t location;
+-  __swift_intptr_t length;
++  __swift_int_t location;
++  __swift_int_t length;
+ } _SwiftNSRange;
+ 
+ #ifdef __OBJC2__
+@@ -49,9 +49,9 @@ typedef struct {
+ 
+ // This struct is layout-compatible with NSOperatingSystemVersion.
+ typedef struct {
+-  __swift_intptr_t majorVersion;
+-  __swift_intptr_t minorVersion;
+-  __swift_intptr_t patchVersion;
++  __swift_int_t majorVersion;
++  __swift_int_t minorVersion;
++  __swift_int_t patchVersion;
+ } _SwiftNSOperatingSystemVersion;
+ 
+ SWIFT_RUNTIME_STDLIB_API
+diff --git a/stdlib/public/SwiftShims/swift/shims/GlobalObjects.h b/stdlib/public/SwiftShims/swift/shims/GlobalObjects.h
+index fedcc4b7..32d3c02e 100644
+--- a/stdlib/public/SwiftShims/swift/shims/GlobalObjects.h
++++ b/stdlib/public/SwiftShims/swift/shims/GlobalObjects.h
+@@ -31,8 +31,8 @@ extern "C" {
+ #endif
+ 
+ struct _SwiftArrayBodyStorage {
+-  __swift_intptr_t count;
+-  __swift_uintptr_t _capacityAndFlags;
++  __swift_int_t count;
++  __swift_uint_t _capacityAndFlags;
+ };
+ 
+ struct _SwiftEmptyArrayStorage {
+@@ -44,38 +44,38 @@ SWIFT_RUNTIME_STDLIB_API
+ struct _SwiftEmptyArrayStorage _swiftEmptyArrayStorage;
+ 
+ struct _SwiftDictionaryBodyStorage {
+-  __swift_intptr_t count;
+-  __swift_intptr_t capacity;
++  __swift_int_t count;
++  __swift_int_t capacity;
+   __swift_int8_t scale;
+   __swift_int8_t reservedScale;
+   __swift_int16_t extra;
+   __swift_int32_t age;
+-  __swift_intptr_t seed;
++  __swift_int_t seed;
+   void *rawKeys;
+   void *rawValues;
+ };
+ 
+ struct _SwiftSetBodyStorage {
+-  __swift_intptr_t count;
+-  __swift_intptr_t capacity;
++  __swift_int_t count;
++  __swift_int_t capacity;
+   __swift_int8_t scale;
+   __swift_int8_t reservedScale;
+   __swift_int16_t extra;
+   __swift_int32_t age;
+-  __swift_intptr_t seed;
++  __swift_int_t seed;
+   void *rawElements;
+ };
+ 
+ struct _SwiftEmptyDictionarySingleton {
+   struct HeapObject header;
+   struct _SwiftDictionaryBodyStorage body;
+-  __swift_uintptr_t metadata;
++  __swift_uint_t metadata;
+ };
+ 
+ struct _SwiftEmptySetSingleton {
+   struct HeapObject header;
+   struct _SwiftSetBodyStorage body;
+-  __swift_uintptr_t metadata;
++  __swift_uint_t metadata;
+ };
+ 
+ SWIFT_RUNTIME_STDLIB_API
+@@ -97,12 +97,14 @@ struct _SwiftHashingParameters _swift_stdlib_Hashing_parameters;
+ 
+ static_assert(
+   sizeof(_SwiftDictionaryBodyStorage) ==
+-    5 * sizeof(__swift_intptr_t) + sizeof(__swift_int64_t),
++    3 * sizeof(__swift_int_t) + 2 * sizeof(void *) + sizeof(__swift_int64_t),
+   "_SwiftDictionaryBodyStorage has unexpected size");
+ 
+ static_assert(
+   sizeof(_SwiftSetBodyStorage) ==
+-    4 * sizeof(__swift_intptr_t) + sizeof(__swift_int64_t),
++    3 * sizeof(__swift_int_t) + sizeof(__swift_int64_t) +
++      (sizeof(void *) > alignof(_SwiftSetBodyStorage)
++           ? sizeof(void *) : alignof(_SwiftSetBodyStorage)),
+   "_SwiftSetBodyStorage has unexpected size");
+ 
+ } // extern "C"
+diff --git a/stdlib/public/SwiftShims/swift/shims/SwiftStdint.h b/stdlib/public/SwiftShims/swift/shims/SwiftStdint.h
+index b73807cc..57b04c77 100644
+--- a/stdlib/public/SwiftShims/swift/shims/SwiftStdint.h
++++ b/stdlib/public/SwiftShims/swift/shims/SwiftStdint.h
+@@ -86,4 +86,14 @@ typedef __swift_uintn_t(__INTPTR_WIDTH__) __swift_uintptr_t;
+ #endif
+ #endif
+ 
++// Swift's Int and UInt. These are pointer-sized, except when the WideInt
++// feature gives a target with 32-bit pointers a 64-bit Int.
++#if defined(SWIFT_WIDE_INT) && SWIFT_WIDE_INT
++typedef __swift_int64_t __swift_int_t;
++typedef __swift_uint64_t __swift_uint_t;
++#else
++typedef __swift_intptr_t __swift_int_t;
++typedef __swift_uintptr_t __swift_uint_t;
++#endif
++
+ #endif // SWIFT_STDLIB_SHIMS_SWIFT_STDINT_H
+diff --git a/stdlib/public/Synchronization/Atomics/AtomicIntegers.swift.gyb b/stdlib/public/Synchronization/Atomics/AtomicIntegers.swift.gyb
+index e5888cdc..c865f485 100644
+--- a/stdlib/public/Synchronization/Atomics/AtomicIntegers.swift.gyb
++++ b/stdlib/public/Synchronization/Atomics/AtomicIntegers.swift.gyb
+@@ -33,7 +33,7 @@ extension ${intType}: AtomicRepresentable {
+   /// The storage representation type that `Self` encodes to and decodes from
+   /// which is a suitable type when used in atomic operations.
+ %   if intType == "Int" or intType == "UInt":
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+   @available(SwiftStdlib 6.0, *)
+   public typealias AtomicRepresentation = _Atomic64BitStorage
+ #elseif _pointerBitWidth(_32)
+@@ -118,7 +118,7 @@ extension Atomic where Value == ${intType} {
+ %   for (nameOrder, _, _, llvmOrder, _) in updateOrderings:
+     case .${nameOrder}:
+ %     if intType == "Int" or intType == "UInt":
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+       Builtin.atomicrmw_${atomicOperationName(intType, builtinName)}_${llvmOrder}_Int64(
+         _rawAddress,
+         operand._value
+diff --git a/stdlib/public/Synchronization/Atomics/AtomicPointers.swift b/stdlib/public/Synchronization/Atomics/AtomicPointers.swift
+index b5869f6e..ff785338 100644
+--- a/stdlib/public/Synchronization/Atomics/AtomicPointers.swift
++++ b/stdlib/public/Synchronization/Atomics/AtomicPointers.swift
+@@ -738,7 +738,7 @@ extension ObjectIdentifier: AtomicOptionalRepresentable {
+     unsafe Int.encodeAtomicRepresentation(
+       // {U}Int have bitPattern inits for ObjectIdentifier, but not optional
+       // ObjectIdentifier :sad:
+-      unsafeBitCast(value, to: Int.self)
++      Int(unsafeBitCast(value, to: _PointerInt.self))
+     )
+   }
+ 
+@@ -761,7 +761,8 @@ extension ObjectIdentifier: AtomicOptionalRepresentable {
+   ) -> ObjectIdentifier? {
+     // ObjectIdentifier doesn't have a bitPattern init..?
+     unsafe unsafeBitCast(
+-      Int.decodeAtomicRepresentation(representation),
++      _PointerInt(truncatingIfNeeded:
++        Int.decodeAtomicRepresentation(representation)),
+       to: ObjectIdentifier?.self
+     )
+   }
+@@ -771,7 +772,7 @@ extension ObjectIdentifier: AtomicOptionalRepresentable {
+ // UnsafeBufferPointer AtomicRepresentable conformance
+ //===----------------------------------------------------------------------===//
+ 
+-#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
++#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64) && !hasFeature(WideInt)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
+ 
+ @available(SwiftStdlib 6.0, *)
+ extension UnsafeBufferPointer: @unsafe AtomicRepresentable where Element: ~Copyable {
+@@ -837,7 +838,7 @@ extension UnsafeBufferPointer: @unsafe AtomicRepresentable where Element: ~Copya
+ // UnsafeMutableBufferPointer AtomicRepresentable conformance
+ //===----------------------------------------------------------------------===//
+ 
+-#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
++#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64) && !hasFeature(WideInt)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
+ 
+ @available(SwiftStdlib 6.0, *)
+ extension UnsafeMutableBufferPointer: @unsafe AtomicRepresentable
+@@ -905,7 +906,7 @@ where Element: ~Copyable
+ // UnsafeRawBufferPointer AtomicRepresentable conformance
+ //===----------------------------------------------------------------------===//
+ 
+-#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
++#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64) && !hasFeature(WideInt)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
+ 
+ @available(SwiftStdlib 6.0, *)
+ extension UnsafeRawBufferPointer: @unsafe AtomicRepresentable {
+@@ -971,7 +972,7 @@ extension UnsafeRawBufferPointer: @unsafe AtomicRepresentable {
+ // UnsafeMutableRawBufferPointer AtomicRepresentable conformance
+ //===----------------------------------------------------------------------===//
+ 
+-#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
++#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64) && !hasFeature(WideInt)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
+ 
+ @available(SwiftStdlib 6.0, *)
+ extension UnsafeMutableRawBufferPointer: @unsafe AtomicRepresentable {
+diff --git a/stdlib/public/Synchronization/Atomics/WordPair.swift b/stdlib/public/Synchronization/Atomics/WordPair.swift
+index 590f84af..db3df8b7 100644
+--- a/stdlib/public/Synchronization/Atomics/WordPair.swift
++++ b/stdlib/public/Synchronization/Atomics/WordPair.swift
+@@ -62,7 +62,7 @@ public struct WordPair {
+   }
+ }
+ 
+-#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
++#if (_pointerBitWidth(_32) && _hasAtomicBitWidth(_64) && !hasFeature(WideInt)) || (_pointerBitWidth(_64) && _hasAtomicBitWidth(_128))
+ 
+ @available(SwiftStdlib 6.0, *)
+ extension WordPair: AtomicRepresentable {
+diff --git a/stdlib/public/core/AtomicInt.swift.gyb b/stdlib/public/core/AtomicInt.swift.gyb
+index 8662e27c..f81e5722 100644
+--- a/stdlib/public/core/AtomicInt.swift.gyb
++++ b/stdlib/public/core/AtomicInt.swift.gyb
+@@ -68,7 +68,7 @@ internal func _swift_stdlib_atomicCompareExchangeStrongInt(
+   object target: UnsafeMutablePointer<Int>,
+   expected: UnsafeMutablePointer<Int>,
+   desired: Int) -> Bool {
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+   let (oldValue, won) = Builtin.cmpxchg_seqcst_seqcst_Int64(
+     target._rawValue, unsafe expected.pointee._value, desired._value)
+ #elseif _pointerBitWidth(_32)
+@@ -87,7 +87,7 @@ internal func _swift_stdlib_atomicCompareExchangeStrongInt(
+ public // Existing uses outside stdlib
+ func _swift_stdlib_atomicLoadInt(
+   object target: UnsafeMutablePointer<Int>) -> Int {
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+   let value = Builtin.atomicload_seqcst_Int64(target._rawValue)
+   return Int(value)
+ #elseif _pointerBitWidth(_32)
+@@ -102,7 +102,7 @@ func _swift_stdlib_atomicLoadInt(
+ internal func _swift_stdlib_atomicStoreInt(
+   object target: UnsafeMutablePointer<Int>,
+   desired: Int) {
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+   Builtin.atomicstore_seqcst_Int64(target._rawValue, desired._value)
+ #elseif _pointerBitWidth(_32)
+   Builtin.atomicstore_seqcst_Int32(target._rawValue, desired._value)
+@@ -120,7 +120,7 @@ func _swift_stdlib_atomicFetch${operation}Int(
+   object target: UnsafeMutablePointer<Int>,
+   operand: Int) -> Int {
+   let rawTarget = UnsafeMutableRawPointer(target)
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+   let value = unsafe _swift_stdlib_atomicFetch${operation}Int64(
+     object: unsafe rawTarget.assumingMemoryBound(to: Int64.self),
+     operand: Int64(operand))
+diff --git a/stdlib/public/core/Builtin.swift b/stdlib/public/core/Builtin.swift
+index 006205a8..bad3b417 100644
+--- a/stdlib/public/core/Builtin.swift
++++ b/stdlib/public/core/Builtin.swift
+@@ -136,7 +136,7 @@ internal func _reinterpretCastToAnyObject<T>(_ x: T) -> AnyObject {
+ internal func == (
+   lhs: Builtin.NativeObject, rhs: Builtin.NativeObject
+ ) -> Bool {
+-  return unsafe unsafeBitCast(lhs, to: Int.self) == unsafeBitCast(rhs, to: Int.self)
++  return unsafe unsafeBitCast(lhs, to: _PointerInt.self) == unsafeBitCast(rhs, to: _PointerInt.self)
+ }
+ 
+ @usableFromInline @_transparent
+@@ -150,7 +150,7 @@ internal func != (
+ internal func == (
+   lhs: Builtin.RawPointer, rhs: Builtin.RawPointer
+ ) -> Bool {
+-  return unsafe unsafeBitCast(lhs, to: Int.self) == unsafeBitCast(rhs, to: Int.self)
++  return unsafe unsafeBitCast(lhs, to: _PointerInt.self) == unsafeBitCast(rhs, to: _PointerInt.self)
+ }
+ 
+ @usableFromInline @_transparent
+@@ -496,7 +496,8 @@ internal func _nonPointerBits(_ x: Builtin.BridgeObject) -> UInt {
+ @inlinable
+ @inline(__always)
+ internal func _isObjCTaggedPointer(_ x: AnyObject) -> Bool {
+-  return (Builtin.reinterpretCast(x) & _objCTaggedPointerBits) != 0
++  let bits: _PointerUInt = Builtin.reinterpretCast(x)
++  return (UInt(bits) & _objCTaggedPointerBits) != 0
+ }
+ @inlinable
+ @inline(__always)
+diff --git a/stdlib/public/core/CTypes.swift b/stdlib/public/core/CTypes.swift
+index 6a7978cf..1b9ac451 100644
+--- a/stdlib/public/core/CTypes.swift
++++ b/stdlib/public/core/CTypes.swift
+@@ -18,6 +18,17 @@
+ /// case) or `CUnsignedChar`, depending on the platform.
+ public typealias CChar = Int8
+ 
++/// Signed and unsigned integers as wide as a pointer. They are Int and UInt, except where
++/// Int is 64 bits wide on a target with 32-bit pointers (the WideInt feature): there C's
++/// pointer-sized types are stored as 32-bit integers.
++#if hasFeature(WideInt)
++public typealias _PointerInt = Int32
++public typealias _PointerUInt = UInt32
++#else
++public typealias _PointerInt = Int
++public typealias _PointerUInt = UInt
++#endif
++
+ /// The C 'unsigned char' type.
+ public typealias CUnsignedChar = UInt8
+ 
+@@ -32,7 +43,7 @@ public typealias CUnsignedInt = UInt32
+ #endif
+ 
+ /// The C 'unsigned long' type.
+-#if (os(Windows) && (arch(x86_64) || arch(arm64))) || _pointerBitWidth(_16)
++#if (os(Windows) && (arch(x86_64) || arch(arm64))) || _pointerBitWidth(_16) || hasFeature(WideInt)
+ public typealias CUnsignedLong = UInt32
+ #else
+ public typealias CUnsignedLong = UInt
+@@ -55,7 +66,7 @@ public typealias CInt = Int32
+ #endif
+ 
+ /// The C 'long' type.
+-#if (os(Windows) && (arch(x86_64) || arch(arm64))) || _pointerBitWidth(_16)
++#if (os(Windows) && (arch(x86_64) || arch(arm64))) || _pointerBitWidth(_16) || hasFeature(WideInt)
+ public typealias CLong = Int32
+ #else
+ public typealias CLong = Int
+diff --git a/stdlib/public/core/DebuggerSupport.swift b/stdlib/public/core/DebuggerSupport.swift
+index a4f76c3b..5bfab937 100644
+--- a/stdlib/public/core/DebuggerSupport.swift
++++ b/stdlib/public/core/DebuggerSupport.swift
+@@ -130,7 +130,7 @@ public enum _DebuggerSupport {
+ 
+   private static func asObjectAddress(_ value: Any) -> String {
+     let address = checkValue(value,
+-      ifClass: { return unsafe unsafeBitCast($0, to: Int.self) },
++      ifClass: { return unsafe Int(unsafeBitCast($0, to: _PointerInt.self)) },
+       otherwise: { return 0 })
+     return String(address, radix: 16, uppercase: false)
+   }
+@@ -358,7 +358,7 @@ public enum _DebuggerSupport {
+     guard let type =
+       unsafe _getTypeByMangledNameInContext(
+         mangledTypeName,
+-        UInt(mangledTypeName.count),
++        _PointerUInt(mangledTypeName.count),
+         genericContext: nil,
+         genericArguments: nil)
+       else {
+@@ -397,27 +397,27 @@ internal func _withHeapObject<R>(
+ }
+ 
+ @_extern(c, "swift_retainCount") @usableFromInline
+-internal func _swift_retainCount(_: UnsafeMutableRawPointer) -> Int
++internal func _swift_retainCount(_: UnsafeMutableRawPointer) -> _PointerInt
+ @_extern(c, "swift_unownedRetainCount") @usableFromInline
+-internal func _swift_unownedRetainCount(_: UnsafeMutableRawPointer) -> Int
++internal func _swift_unownedRetainCount(_: UnsafeMutableRawPointer) -> _PointerInt
+ @_extern(c, "swift_weakRetainCount") @usableFromInline
+-internal func _swift_weakRetainCount(_: UnsafeMutableRawPointer) -> Int
++internal func _swift_weakRetainCount(_: UnsafeMutableRawPointer) -> _PointerInt
+ 
+ // Utilities to get refcount(s) of class objects.
+ @_alwaysEmitIntoClient
+ public func _getRetainCount(_ object: AnyObject) -> UInt {
+   let count = unsafe _withHeapObject(of: object) { unsafe _swift_retainCount($0) }
+-  return UInt(bitPattern: count)
++  return UInt(_PointerUInt(bitPattern: count))
+ }
+ 
+ @_alwaysEmitIntoClient
+ public func _getUnownedRetainCount(_ object: AnyObject) -> UInt {
+   let count = unsafe _withHeapObject(of: object) { unsafe _swift_unownedRetainCount($0) }
+-  return UInt(bitPattern: count)
++  return UInt(_PointerUInt(bitPattern: count))
+ }
+ 
+ @_alwaysEmitIntoClient
+ public func _getWeakRetainCount(_ object: AnyObject) -> UInt {
+   let count = unsafe _withHeapObject(of: object) { unsafe _swift_weakRetainCount($0) }
+-  return UInt(bitPattern: count)
++  return UInt(_PointerUInt(bitPattern: count))
+ }
+diff --git a/stdlib/public/core/DictionaryBridging.swift b/stdlib/public/core/DictionaryBridging.swift
+index ae60659a..430a0dcb 100644
+--- a/stdlib/public/core/DictionaryBridging.swift
++++ b/stdlib/public/core/DictionaryBridging.swift
+@@ -646,7 +646,7 @@ extension __CocoaDictionary.Index {
+   internal var handleBitPattern: UInt {
+     @_effects(readonly)
+     get {
+-      return unsafe unsafeBitCast(storage, to: UInt.self)
++      return unsafe UInt(unsafeBitCast(storage, to: _PointerUInt.self))
+     }
+   }
+ 
+diff --git a/stdlib/public/core/FloatingPointTypes.swift.gyb b/stdlib/public/core/FloatingPointTypes.swift.gyb
+index 6eaba82b..2a0ed053 100644
+--- a/stdlib/public/core/FloatingPointTypes.swift.gyb
++++ b/stdlib/public/core/FloatingPointTypes.swift.gyb
+@@ -21,7 +21,7 @@ from SwiftFloatingPointTypes import all_floating_point_types
+ #
+ 
+ # Number of bits in the Builtin.Word type
+-word_bits = int(CMAKE_SIZEOF_VOID_P) * 8
++word_bits = 64 if 'SWIFT_WIDE_INT' in globals() else int(CMAKE_SIZEOF_VOID_P) * 8
+ }%
+ 
+ % for self_type in all_floating_point_types():
+diff --git a/stdlib/public/core/HashTable.swift b/stdlib/public/core/HashTable.swift
+index 6a93b1a7..f7da907e 100644
+--- a/stdlib/public/core/HashTable.swift
++++ b/stdlib/public/core/HashTable.swift
+@@ -128,7 +128,7 @@ extension _HashTable {
+     // 128-bit execution seed takes care of randomization. We only need to
+     // guarantee that no two tables with the same seed can coexist at the same
+     // time (apart from copy-on-write derivatives of the same table).
+-    return unsafe unsafeBitCast(object, to: Int.self)
++    return unsafe Int(unsafeBitCast(object, to: _PointerInt.self))
+   }
+ }
+ 
+diff --git a/stdlib/public/core/Hasher.swift b/stdlib/public/core/Hasher.swift
+index 20c1f8bd..d67c209a 100644
+--- a/stdlib/public/core/Hasher.swift
++++ b/stdlib/public/core/Hasher.swift
+@@ -160,7 +160,7 @@ extension Hasher {
+ 
+     @inline(__always)
+     internal mutating func combine(_ value: UInt) {
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+       combine(UInt64(truncatingIfNeeded: value))
+ #elseif _pointerBitWidth(_32)
+       combine(UInt32(truncatingIfNeeded: value))
+@@ -443,7 +443,7 @@ public struct Hasher {
+   @usableFromInline
+   internal static func _hash(seed: Int, _ value: UInt) -> Int {
+     var state = _State(seed: seed)
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+     _internalInvariant(UInt.bitWidth == UInt64.bitWidth)
+     state.compress(UInt64(truncatingIfNeeded: value))
+     let tbc = _TailBuffer(tail: 0, byteCount: 8)
+diff --git a/stdlib/public/core/Int128.swift b/stdlib/public/core/Int128.swift
+index ed03cb7b..237a0b7d 100644
+--- a/stdlib/public/core/Int128.swift
++++ b/stdlib/public/core/Int128.swift
+@@ -478,7 +478,7 @@ extension Int128: BinaryInteger {
+   @available(SwiftStdlib 6.0, *)
+   @_transparent
+   public var _lowWord: UInt {
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+     UInt(Builtin.trunc_Int128_Int64(_value))
+ #elseif _pointerBitWidth(_32)
+     UInt(Builtin.trunc_Int128_Int32(_value))
+diff --git a/stdlib/public/core/IntegerTypes.swift.gyb b/stdlib/public/core/IntegerTypes.swift.gyb
+index 96eec3a9..ba187508 100644
+--- a/stdlib/public/core/IntegerTypes.swift.gyb
++++ b/stdlib/public/core/IntegerTypes.swift.gyb
+@@ -19,8 +19,9 @@ from SwiftFloatingPointTypes import getFtoIBounds
+ 
+ from itertools import chain
+ 
+-# Number of bits in the Builtin.Word type
+-word_bits = int(CMAKE_SIZEOF_VOID_P) * 8
++# Number of bits in Int and UInt: those of Builtin.Word, unless the library is built with
++# 64-bit integers for a target with 32-bit pointers (the WideInt feature).
++word_bits = 64 if 'SWIFT_WIDE_INT' in globals() else int(CMAKE_SIZEOF_VOID_P) * 8
+ 
+ class struct(object):
+   def __init__(self, **kw):
+diff --git a/stdlib/public/core/KeyPath.swift b/stdlib/public/core/KeyPath.swift
+index c722663b..6b9094f2 100644
+--- a/stdlib/public/core/KeyPath.swift
++++ b/stdlib/public/core/KeyPath.swift
+@@ -164,7 +164,7 @@ public class AnyKeyPath: _AppendKeyPath {
+     // bytes we need to allocate. The alloc below has a 0 sized 16 byte aligned
+     // tail element that will force the compiler to insert buffer header + any
+     // padding necessary to accommodate.
+-    let bytesWithoutHeader = bytes &- MemoryLayout<Int>.size
++    let bytesWithoutHeader = bytes &- MemoryLayout<_PointerInt>.size
+ 
+     let result = Builtin.allocWithTailElems_2(
+       self,
+@@ -261,7 +261,7 @@ extension AnyKeyPath: Hashable {
+         let (component, type) = unsafe buffer.next()
+         unsafe hasher.combine(component.value)
+         if let type = type {
+-          unsafe hasher.combine(unsafeBitCast(type, to: Int.self))
++          unsafe hasher.combine(unsafeBitCast(type, to: _PointerInt.self))
+         } else {
+           break
+         }
+@@ -741,11 +741,11 @@ internal struct ComputedAccessorsPtr {
+   }
+ 
+   internal typealias Getter<CurValue, NewValue> = @convention(thin)
+-    (CurValue, UnsafeRawPointer, Int) -> NewValue
++    (CurValue, UnsafeRawPointer, _PointerInt) -> NewValue
+   internal typealias NonmutatingSetter<CurValue, NewValue> = @convention(thin)
+-    (NewValue, CurValue, UnsafeRawPointer, Int) -> ()
++    (NewValue, CurValue, UnsafeRawPointer, _PointerInt) -> ()
+   internal typealias MutatingSetter<CurValue, NewValue> = @convention(thin)
+-    (NewValue, inout CurValue, UnsafeRawPointer, Int) -> ()
++    (NewValue, inout CurValue, UnsafeRawPointer, _PointerInt) -> ()
+ 
+   internal var getterPtr: UnsafeRawPointer {
+ #if INTERNAL_CHECKS_ENABLED
+@@ -759,7 +759,7 @@ internal struct ComputedAccessorsPtr {
+     _internalInvariant(header.isComputedSettable,
+                  "not a settable property")
+ #endif
+-    return unsafe _value + MemoryLayout<Int>.size
++    return unsafe _value + MemoryLayout<_PointerInt>.size
+   }
+ 
+   internal func getter<CurValue, NewValue>()
+@@ -830,19 +830,19 @@ internal struct ComputedArgumentWitnessesPtr {
+   }
+ 
+   internal typealias Destroy = @convention(thin)
+-    (_ instanceArguments: UnsafeMutableRawPointer, _ size: Int) -> ()
++    (_ instanceArguments: UnsafeMutableRawPointer, _ size: _PointerInt) -> ()
+   internal typealias Copy = @convention(thin)
+     (_ srcInstanceArguments: UnsafeRawPointer,
+      _ destInstanceArguments: UnsafeMutableRawPointer,
+-     _ size: Int) -> ()
++     _ size: _PointerInt) -> ()
+   internal typealias Equals = @convention(thin)
+     (_ xInstanceArguments: UnsafeRawPointer,
+      _ yInstanceArguments: UnsafeRawPointer,
+-     _ size: Int) -> Bool
++     _ size: _PointerInt) -> Bool
+   // FIXME(hasher) Combine to an inout Hasher instead
+   internal typealias Hash = @convention(thin)
+     (_ instanceArguments: UnsafeRawPointer,
+-     _ size: Int) -> Int
++     _ size: _PointerInt) -> Int
+ 
+   // The witnesses are stored as address-discriminated authenticated
+   // pointers.
+@@ -948,7 +948,7 @@ extension KeyPathComponent: @unsafe Hashable {
+         return unsafe arg1.witnesses.equals(
+           arg1.data.baseAddress.unsafelyUnwrapped,
+           arg2.data.baseAddress.unsafelyUnwrapped,
+-          arg1.data.count - arg1.witnessSizeAdjustment)
++          _PointerInt(arg1.data.count - arg1.witnessSizeAdjustment))
+       }
+       // If only one component has arguments, that should indicate that the
+       // only arguments in that component were generic captures and therefore
+@@ -974,7 +974,7 @@ extension KeyPathComponent: @unsafe Hashable {
+       if let argument = unsafe argument {
+         let hash = unsafe argument.witnesses.hash(
+           argument.data.baseAddress.unsafelyUnwrapped,
+-          argument.data.count - argument.witnessSizeAdjustment)
++          _PointerInt(argument.data.count - argument.witnessSizeAdjustment))
+         // Returning 0 indicates that the arguments should not impact the
+         // hash value of the overall key path.
+         // FIXME(hasher): hash witness should just mutate hasher directly
+@@ -1081,7 +1081,7 @@ internal final class MutatingWritebackBuffer<CurValue, NewValue> {
+   internal let base: UnsafeMutablePointer<CurValue>
+   internal let set: ComputedAccessorsPtr.MutatingSetter<CurValue, NewValue>
+   internal let argument: UnsafeRawPointer
+-  internal let argumentSize: Int
++  internal let argumentSize: _PointerInt
+   internal var value: NewValue
+ 
+   deinit {
+@@ -1092,7 +1092,7 @@ internal final class MutatingWritebackBuffer<CurValue, NewValue> {
+        base: UnsafeMutablePointer<CurValue>,
+        set: @escaping ComputedAccessorsPtr.MutatingSetter<CurValue, NewValue>,
+        argument: UnsafeRawPointer,
+-       argumentSize: Int,
++       argumentSize: _PointerInt,
+        value: NewValue) {
+     unsafe self.previous = previous
+     unsafe self.base = unsafe base
+@@ -1111,7 +1111,7 @@ internal final class NonmutatingWritebackBuffer<CurValue, NewValue> {
+   internal let base: CurValue
+   internal let set: ComputedAccessorsPtr.NonmutatingSetter<CurValue, NewValue>
+   internal let argument: UnsafeRawPointer
+-  internal let argumentSize: Int
++  internal let argumentSize: _PointerInt
+   internal var value: NewValue
+ 
+   deinit {
+@@ -1123,7 +1123,7 @@ internal final class NonmutatingWritebackBuffer<CurValue, NewValue> {
+        base: CurValue,
+        set: @escaping ComputedAccessorsPtr.NonmutatingSetter<CurValue, NewValue>,
+        argument: UnsafeRawPointer,
+-       argumentSize: Int,
++       argumentSize: _PointerInt,
+        value: NewValue) {
+     unsafe self.previous = previous
+     unsafe self.base = base
+@@ -1135,7 +1135,8 @@ internal final class NonmutatingWritebackBuffer<CurValue, NewValue> {
+ }
+ 
+ internal typealias KeyPathComputedArgumentLayoutFn = @convention(thin)
+-  (_ patternArguments: UnsafeRawPointer?) -> (size: Int, alignmentMask: Int)
++  (_ patternArguments: UnsafeRawPointer?)
++    -> (size: _PointerInt, alignmentMask: _PointerInt)
+ internal typealias KeyPathComputedArgumentInitializerFn = @convention(thin)
+   (_ patternArguments: UnsafeRawPointer?,
+    _ instanceArguments: UnsafeMutableRawPointer) -> ()
+@@ -1155,7 +1156,12 @@ internal enum KeyPathComputedIDResolution {
+ 
+ @_unavailableInEmbedded
+ internal struct ComputedArgumentSize {
+-  var value: UInt
++  var _storage: _PointerUInt
++
++  var value: UInt {
++    get { UInt(_storage) }
++    set { _storage = _PointerUInt(truncatingIfNeeded: newValue) }
++  }
+ 
+   @_unavailableInEmbedded
+   static var sizeMask: UInt {
+@@ -1218,7 +1224,7 @@ internal struct ComputedArgumentSize {
+   }
+ 
+   init(_ argSize: Int) {
+-    value = UInt(truncatingIfNeeded: argSize)
++    _storage = _PointerUInt(truncatingIfNeeded: argSize)
+   }
+ 
+   // The size of just the arguments only, ignoring padding.
+@@ -1240,12 +1246,12 @@ internal struct ComputedArgumentSize {
+     get {
+       let mask = value & Self.paddingMask
+       let shift = mask &>> Self.paddingShift
+-      return Int(truncatingIfNeeded: shift) &* MemoryLayout<Int>.size
++      return Int(truncatingIfNeeded: shift) &* MemoryLayout<_PointerInt>.size
+     }
+ 
+     set {
+       let new = UInt(truncatingIfNeeded: newValue)
+-      let reduced = new / UInt(truncatingIfNeeded: MemoryLayout<Int>.size)
++      let reduced = new / UInt(truncatingIfNeeded: MemoryLayout<_PointerInt>.size)
+       let shift = reduced &<< Self.paddingShift
+       value &= ~Self.paddingMask
+       value |= shift
+@@ -1533,7 +1539,7 @@ internal struct RawKeyPathComponent {
+       }
+     }
+     internal static var externalWithArgumentsExtraSize: Int {
+-      return MemoryLayout<Int>.size
++      return MemoryLayout<_PointerInt>.size
+     }
+ 
+     internal static var computedIDResolutionMask: UInt32 {
+@@ -1569,7 +1575,7 @@ internal struct RawKeyPathComponent {
+     // The component header is 4 bytes, but may be followed by an aligned
+     // pointer field for some kinds of component, forcing padding.
+     internal static var pointerAlignmentSkew: Int {
+-      return MemoryLayout<Int>.size &- MemoryLayout<Int32>.size
++      return MemoryLayout<_PointerInt>.size &- MemoryLayout<Int32>.size
+     }
+ 
+     internal var isTrivialPropertyDescriptor: Bool {
+@@ -1702,7 +1708,7 @@ internal struct RawKeyPathComponent {
+   }
+ 
+   internal var bodySize: Int {
+-    let ptrSize = MemoryLayout<Int>.size
++    let ptrSize = MemoryLayout<_PointerInt>.size
+     switch header.kind {
+     case .struct, .class:
+       if header.storedOffsetPayload == Header.outOfLineOffsetPayload {
+@@ -1751,8 +1757,8 @@ internal struct RawKeyPathComponent {
+   internal var _computedIDValue: Int {
+     _internalInvariant(header.kind == .computed,
+                  "not a computed property")
+-    return unsafe body.load(fromByteOffset: Header.pointerAlignmentSkew,
+-                     as: Int.self)
++    return unsafe Int(body.load(fromByteOffset: Header.pointerAlignmentSkew,
++                     as: _PointerInt.self))
+   }
+ 
+   internal var _computedID: ComputedPropertyID {
+@@ -1771,7 +1777,7 @@ internal struct RawKeyPathComponent {
+     return unsafe ComputedAccessorsPtr(
+       header: header,
+       value: body.baseAddress._unsafelyUnwrappedUnchecked +
+-              Header.pointerAlignmentSkew + MemoryLayout<Int>.size)
++              Header.pointerAlignmentSkew + MemoryLayout<_PointerInt>.size)
+   }
+ 
+   internal var _computedArgumentHeaderPointer: UnsafeRawPointer {
+@@ -1779,7 +1785,7 @@ internal struct RawKeyPathComponent {
+ 
+     return unsafe body.baseAddress._unsafelyUnwrappedUnchecked
+       + Header.pointerAlignmentSkew
+-      + MemoryLayout<Int>.size &*
++      + MemoryLayout<_PointerInt>.size &*
+          (header.isComputedSettable ? 3 : 2)
+   }
+ 
+@@ -1789,12 +1795,12 @@ internal struct RawKeyPathComponent {
+   internal
+   var _computedArgumentWitnesses: ComputedArgumentWitnessesPtr {
+     return unsafe _computedArgumentHeaderPointer.load(
+-      fromByteOffset: MemoryLayout<Int>.size,
++      fromByteOffset: MemoryLayout<_PointerInt>.size,
+       as: ComputedArgumentWitnessesPtr.self)
+   }
+ 
+   internal var _computedArguments: UnsafeRawPointer {
+-    var base = unsafe _computedArgumentHeaderPointer + MemoryLayout<Int>.size &* 2
++    var base = unsafe _computedArgumentHeaderPointer + MemoryLayout<_PointerInt>.size &* 2
+     // If the component was instantiated from an external property descriptor
+     // with its own arguments, we include some additional capture info to
+     // be able to map to the original argument context by adjusting the size
+@@ -1813,9 +1819,9 @@ internal struct RawKeyPathComponent {
+   }
+   internal var _computedArgumentWitnessSizeAdjustment: Int {
+     if header.isComputedInstantiatedFromExternalWithArguments {
+-      return unsafe _computedArguments.load(
++      return unsafe Int(_computedArguments.load(
+         fromByteOffset: 0 &- Header.externalWithArgumentsExtraSize,
+-        as: Int.self)
++        as: _PointerInt.self))
+     }
+     return 0
+   }
+@@ -1916,27 +1922,28 @@ internal struct RawKeyPathComponent {
+     case .computed:
+       // Fields are pointer-aligned after the header
+       componentSize += Header.pointerAlignmentSkew
+-      unsafe buffer.storeBytes(of: _computedIDValue,
++      unsafe buffer.storeBytes(
++                        of: _PointerInt(truncatingIfNeeded: _computedIDValue),
+                         toByteOffset: componentSize,
+-                        as: Int.self)
+-      componentSize += MemoryLayout<Int>.size
++                        as: _PointerInt.self)
++      componentSize += MemoryLayout<_PointerInt>.size
+       let accessors = _computedAccessors
+ 
+-      unsafe (buffer.baseAddress.unsafelyUnwrapped + MemoryLayout<Int>.size * 2)
++      unsafe (buffer.baseAddress.unsafelyUnwrapped + MemoryLayout<_PointerInt>.size * 2)
+         ._copyAddressDiscriminatedFunctionPointer(
+           from: accessors.getterPtr,
+           discriminator: ComputedAccessorsPtr.getterPtrAuthKey)
+ 
+-      componentSize += MemoryLayout<Int>.size
++      componentSize += MemoryLayout<_PointerInt>.size
+ 
+       if header.isComputedSettable {
+-        unsafe (buffer.baseAddress.unsafelyUnwrapped + MemoryLayout<Int>.size * 3)
++        unsafe (buffer.baseAddress.unsafelyUnwrapped + MemoryLayout<_PointerInt>.size * 3)
+           ._copyAddressDiscriminatedFunctionPointer(
+             from: accessors.setterPtr,
+             discriminator: header.isComputedMutating
+               ? ComputedAccessorsPtr.mutatingSetterPtrAuthKey
+               : ComputedAccessorsPtr.nonmutatingSetterPtrAuthKey)
+-        componentSize += MemoryLayout<Int>.size
++        componentSize += MemoryLayout<_PointerInt>.size
+       }
+ 
+       if header.hasComputedArguments {
+@@ -1957,20 +1964,22 @@ internal struct RawKeyPathComponent {
+           )
+         }
+ 
+-        componentSize += MemoryLayout<Int>.size
++        componentSize += MemoryLayout<_PointerInt>.size
+ 
+         unsafe buffer.storeBytes(of: _computedArgumentWitnesses,
+                           toByteOffset: componentSize,
+                           as: ComputedArgumentWitnessesPtr.self)
+-        componentSize += MemoryLayout<Int>.size
++        componentSize += MemoryLayout<_PointerInt>.size
+ 
+         if header.isComputedInstantiatedFromExternalWithArguments {
+           // Include the extra matter for components instantiated from
+           // external property descriptors with arguments.
+-          unsafe buffer.storeBytes(of: _computedArgumentWitnessSizeAdjustment,
++          unsafe buffer.storeBytes(
++                            of: _PointerInt(truncatingIfNeeded:
++                              _computedArgumentWitnessSizeAdjustment),
+                             toByteOffset: componentSize,
+-                            as: Int.self)
+-          componentSize += MemoryLayout<Int>.size
++                            as: _PointerInt.self)
++          componentSize += MemoryLayout<_PointerInt>.size
+         }
+ 
+         let adjustedSize = argumentSize.argumentSize &-
+@@ -2020,7 +2029,7 @@ internal struct RawKeyPathComponent {
+         unsafe _computedArgumentWitnesses.copy(
+           arguments,
+           argumentDest,
+-          adjustedSize)
++          _PointerInt(adjustedSize))
+ 
+         if header.isComputedInstantiatedFromExternalWithArguments {
+           // The extra information for external property descriptor arguments
+@@ -2086,7 +2095,7 @@ internal struct RawKeyPathComponent {
+         to: getter(
+           base,
+           argument?.data.baseAddress ?? accessors._value,
+-          argument?.data.count ?? 0
++          _PointerInt(argument?.data.count ?? 0)
+         )
+       )
+ 
+@@ -2182,7 +2191,7 @@ internal struct RawKeyPathComponent {
+         mutating: base.assumingMemoryBound(to: CurValue.self))
+ 
+       let argValue = unsafe argument?.data.baseAddress ?? accessors._value
+-      let argSize = unsafe argument?.data.count ?? 0
++      let argSize = unsafe _PointerInt(argument?.data.count ?? 0)
+       let writeback = unsafe MutatingWritebackBuffer<CurValue, NewValue>(
+                previous: keepAlive,
+                base: baseTyped,
+@@ -2204,7 +2213,7 @@ internal struct RawKeyPathComponent {
+ 
+       let baseValue = unsafe base.assumingMemoryBound(to: CurValue.self).pointee
+       let argValue = unsafe argument?.data.baseAddress ?? accessors._value
+-      let argSize = unsafe argument?.data.count ?? 0
++      let argSize = unsafe _PointerInt(argument?.data.count ?? 0)
+       let writeback = unsafe NonmutatingWritebackBuffer<CurValue, NewValue>(
+                        previous: keepAlive,
+                        base: baseValue,
+@@ -2265,7 +2274,7 @@ internal struct KeyPathBuffer {
+   internal init(base: UnsafeRawPointer) {
+     let header = unsafe base.load(as: Header.self)
+     unsafe data = unsafe UnsafeRawBufferPointer(
+-      start: base + MemoryLayout<Int>.size,
++      start: base + MemoryLayout<_PointerInt>.size,
+       count: header.size)
+     unsafe trivial = header.trivial
+     unsafe hasReferencePrefix = header.hasReferencePrefix
+@@ -2288,11 +2297,11 @@ internal struct KeyPathBuffer {
+ 
+   internal var maxSize: Int {
+     let bufferPtr = unsafe data.baseAddress._unsafelyUnwrappedUnchecked
+-    let endOfBuffer = unsafe MemoryLayout<Int>._roundingUpToAlignment(
++    let endOfBuffer = unsafe MemoryLayout<_PointerInt>._roundingUpToAlignment(
+       bufferPtr + data.count
+     )
+ 
+-    return unsafe endOfBuffer.load(as: Int.self)
++    return unsafe Int(endOfBuffer.load(as: _PointerInt.self))
+   }
+ 
+   @unsafe
+@@ -2872,16 +2881,16 @@ internal func calculateAppendedKeyPathSize(
+   _ rootBuffer: KeyPathBuffer,
+   _ leafBuffer: KeyPathBuffer
+ ) -> (Int, Int, Int, Int, Int, Int) {
+-  var result = MemoryLayout<Int>.size // Header size (padding if needed)
++  var result = MemoryLayout<_PointerInt>.size // Header size (padding if needed)
+   var resultWithObjectHeaderAndKVC: Int {
+-    result &+ MemoryLayout<Int>.size &* 3
++    result &+ MemoryLayout<_PointerInt>.size &* 3
+   }
+ 
+   // Result buffer has room for both key paths' components, plus the
+   // header, plus space for the middle type.
+   // Align up the root so that we can put the component type after it.
+-  result &+= unsafe MemoryLayout<Int>._roundingUpToAlignment(rootBuffer.data.count)
+-  result &+= MemoryLayout<Int>.size // Middle type
++  result &+= unsafe MemoryLayout<_PointerInt>._roundingUpToAlignment(rootBuffer.data.count)
++  result &+= MemoryLayout<_PointerInt>.size // Middle type
+ 
+   var leafIter = unsafe leafBuffer
+   while true {
+@@ -2893,17 +2902,17 @@ internal func calculateAppendedKeyPathSize(
+     if component.header.kind == .computed,
+        component.header.hasComputedArguments,
+        component._computedArgumentSize.alignment != 0 {
+-      result = MemoryLayout<Int>._roundingUpToAlignment(result)
++      result = MemoryLayout<_PointerInt>._roundingUpToAlignment(result)
+ 
+       // Id and getter
+-      result &+= MemoryLayout<Int>.size &* 2
++      result &+= MemoryLayout<_PointerInt>.size &* 2
+ 
+       if component.header.isComputedSettable {
+-        result &+= MemoryLayout<Int>.size
++        result &+= MemoryLayout<_PointerInt>.size
+       }
+ 
+       // Argument size and witness table
+-      result &+= MemoryLayout<Int>.size &* 2
++      result &+= MemoryLayout<_PointerInt>.size &* 2
+ 
+       // If we also have external arguments, we need to store the size of the
+       // local arguments so we can find the external component arguments.
+@@ -2927,18 +2936,18 @@ internal func calculateAppendedKeyPathSize(
+       break
+     } else {
+       // Add the intermediate type.
+-      result = MemoryLayout<Int>._roundingUpToAlignment(result)
+-      result &+= MemoryLayout<Int>.size
++      result = MemoryLayout<_PointerInt>._roundingUpToAlignment(result)
++      result &+= MemoryLayout<_PointerInt>.size
+     }
+   }
+ 
+   // Size of just our components is equal to root + middle + leaf (get rid of
+   // the header and any padding needed).
+-  let componentSize = result &- MemoryLayout<Int>.size
++  let componentSize = result &- MemoryLayout<_PointerInt>.size
+ 
+   // The first member after the components is the maxSize of the keypath.
+-  result = MemoryLayout<Int>._roundingUpToAlignment(result)
+-  result &+= MemoryLayout<Int>.size
++  result = MemoryLayout<_PointerInt>._roundingUpToAlignment(result)
++  result &+= MemoryLayout<_PointerInt>.size
+ 
+   // Reserve room for the appended KVC string, if both key paths are
+   // KVC-compatible.
+@@ -3090,7 +3099,8 @@ internal func _appendingKeyPaths<
+         }
+ 
+         // Append our max size at the end of the buffer before the kvc string.
+-        unsafe destBuilder.push(Swift.max(rootMaxSize, leafMaxSize))
++        unsafe destBuilder.push(
++          _PointerInt(truncatingIfNeeded: Swift.max(rootMaxSize, leafMaxSize)))
+ 
+         unsafe _internalInvariant(destBuilder.buffer.isEmpty,
+                      "did not fill entire result buffer")
+@@ -3134,7 +3144,7 @@ internal func _appendingKeyPaths<
+ // pointer to the KVC string.
+ 
+ internal var keyPathObjectHeaderSize: Int {
+-  return unsafe MemoryLayout<HeapObject>.size + MemoryLayout<Int>.size
++  return unsafe MemoryLayout<HeapObject>.size + MemoryLayout<_PointerInt>.size
+ }
+ 
+ internal var keyPathPatternHeaderSize: Int {
+@@ -3297,7 +3307,7 @@ internal func _getSymbolicMangledNameLength(_ base: UnsafeRawPointer) -> Int {
+     if current >= 0x1 && current <= 0x17 {
+       unsafe end += 4
+     } else if current >= 0x18 && current <= 0x1F {
+-      unsafe end += MemoryLayout<Int>.size
++      unsafe end += MemoryLayout<_PointerInt>.size
+     }
+   }
+ 
+@@ -3309,7 +3319,7 @@ internal func _getSymbolicMangledNameLength(_ base: UnsafeRawPointer) -> Int {
+ // ContextDescriptor * (if the bottom tag bit is 1)
+ internal func _getTypeByMangledNameInEnvironmentOrContext(
+   _ name: UnsafePointer<UInt8>,
+-  _ nameLength: UInt,
++  _ nameLength: _PointerUInt,
+   genericEnvironmentOrContext: UnsafeRawPointer?,
+   genericArguments: UnsafeRawPointer?)
+   -> Any.Type? {
+@@ -3366,7 +3376,7 @@ internal func _resolveKeyPathGenericArgReference(
+                                           capacity: nameLength + 1)
+   // FIXME: Could extract this information from the mangled name.
+   guard let result =
+-    unsafe _getTypeByMangledNameInEnvironmentOrContext(namePtr, UInt(nameLength),
++    unsafe _getTypeByMangledNameInEnvironmentOrContext(namePtr, _PointerUInt(nameLength),
+                          genericEnvironmentOrContext: genericEnvironment,
+                          genericArguments: arguments)
+   else {
+@@ -3403,7 +3413,7 @@ internal enum KeyPathPatternStoredOffset {
+   case inline(UInt32)
+   case outOfLine(UInt32)
+   case unresolvedFieldOffset(UInt32)
+-  case unresolvedIndirectOffset(UnsafePointer<UInt>)
++  case unresolvedIndirectOffset(UnsafePointer<_PointerUInt>)
+ }
+ @_unavailableInEmbedded
+ @unsafe
+@@ -3512,7 +3522,7 @@ internal func _walkKeyPathPattern<W: KeyPathPatternVisitor>(
+                                 as: Int32.self)
+       let ptr = unsafe _resolveRelativeIndirectableAddress(base, relativeOffset)
+       unsafe offset = unsafe .unresolvedIndirectOffset(
+-                                       ptr.assumingMemoryBound(to: UInt.self))
++                                       ptr.assumingMemoryBound(to: _PointerUInt.self))
+     default:
+       unsafe offset = unsafe .inline(header.storedOffsetPayload)
+     }
+@@ -3769,10 +3779,10 @@ internal func _walkKeyPathPattern<W: KeyPathPatternVisitor>(
+ internal struct GetKeyPathClassAndInstanceSizeFromPattern
+     : KeyPathPatternVisitor {
+   // start with one word for the header
+-  var size: Int = MemoryLayout<Int>.size
++  var size: Int = MemoryLayout<_PointerInt>.size
+   var sizeWithMaxSize: Int = 0
+   var sizeWithObjectHeaderAndKvc: Int {
+-    unsafe size &+ MemoryLayout<Int>.size &* 3
++    unsafe size &+ MemoryLayout<_PointerInt>.size &* 3
+   }
+ 
+   var capability: KeyPathKind = .value
+@@ -3789,7 +3799,7 @@ internal struct GetKeyPathClassAndInstanceSizeFromPattern
+   }
+ 
+   mutating func roundUpToPointerAlignment() {
+-    unsafe size = unsafe MemoryLayout<Int>._roundingUpToAlignment(size)
++    unsafe size = unsafe MemoryLayout<_PointerInt>._roundingUpToAlignment(size)
+   }
+ 
+   mutating func visitHeader(genericEnvironment: UnsafeRawPointer?,
+@@ -3866,15 +3876,15 @@ internal struct GetKeyPathClassAndInstanceSizeFromPattern
+     unsafe size += 4
+     unsafe roundUpToPointerAlignment()
+     // ...id, getter, and maybe setter...
+-    unsafe size += MemoryLayout<Int>.size * 2
++    unsafe size += MemoryLayout<_PointerInt>.size * 2
+     if settable {
+-      unsafe size += MemoryLayout<Int>.size
++      unsafe size += MemoryLayout<_PointerInt>.size
+     }
+ 
+     // Handle local arguments.
+     if let arguments = unsafe arguments {
+       // Argument size and witnesses ptr.
+-      unsafe size &+= MemoryLayout<Int>.size &* 2
++      unsafe size &+= MemoryLayout<_PointerInt>.size &* 2
+ 
+       // If we also have external arguments, we need to store the size of the
+       // local arguments so we can find the external component arguments.
+@@ -3882,7 +3892,8 @@ internal struct GetKeyPathClassAndInstanceSizeFromPattern
+         unsafe size &+= RawKeyPathComponent.Header.externalWithArgumentsExtraSize
+       }
+ 
+-      let (typeSize, typeAlignMask) = unsafe arguments.getLayout(patternArgs)
++      let layout = unsafe arguments.getLayout(patternArgs)
++      let typeSize = Int(layout.size), typeAlignMask = Int(layout.alignmentMask)
+ 
+       // We are known to be pointer aligned at this point in the KeyPath buffer.
+       // However, for types who have an alignment large than pointers, we need
+@@ -3910,10 +3921,10 @@ internal struct GetKeyPathClassAndInstanceSizeFromPattern
+     if let externalArgs = unsafe externalArgs {
+       // Argument size and witnesses ptr if we didn't have local arguments.
+       if unsafe arguments == nil {
+-        unsafe size &+= MemoryLayout<Int>.size &* 2
++        unsafe size &+= MemoryLayout<_PointerInt>.size &* 2
+       }
+ 
+-      unsafe size &+= MemoryLayout<Int>.size &* externalArgs.count
++      unsafe size &+= MemoryLayout<_PointerInt>.size &* externalArgs.count
+     }
+   }
+ 
+@@ -3942,12 +3953,12 @@ internal struct GetKeyPathClassAndInstanceSizeFromPattern
+     // The instantiated component type will be stored in the instantiated
+     // object.
+     unsafe roundUpToPointerAlignment()
+-    unsafe size += MemoryLayout<Int>.size
++    unsafe size += MemoryLayout<_PointerInt>.size
+   }
+ 
+   mutating func finish() {
+-    unsafe sizeWithMaxSize = unsafe MemoryLayout<Int>._roundingUpToAlignment(size)
+-    unsafe sizeWithMaxSize &+= MemoryLayout<Int>.size
++    unsafe sizeWithMaxSize = unsafe MemoryLayout<_PointerInt>._roundingUpToAlignment(size)
++    unsafe sizeWithMaxSize &+= MemoryLayout<_PointerInt>.size
+   }
+ }
+ 
+@@ -4131,7 +4142,7 @@ internal struct InstantiateKeyPathBuffer: KeyPathPatternVisitor {
+         switch kind {
+         case .class:
+           offset = unsafe UInt32(metadataPtr.load(fromByteOffset: Int(offsetOfOffset),
+-                                           as: UInt.self))
++                                           as: _PointerUInt.self))
+         case .struct:
+           offset = unsafe UInt32(metadataPtr.load(fromByteOffset: Int(offsetOfOffset),
+                                            as: UInt32.self))
+@@ -4254,17 +4265,19 @@ internal struct InstantiateKeyPathBuffer: KeyPathPatternVisitor {
+       // arguments here, so we can drop them when trying to invoke
+       // the component's witnesses.
+       if let externalArgs = unsafe externalArgs {
+-        unsafe pushDest(externalArgs.count * MemoryLayout<Int>.size)
++        unsafe pushDest(
++          _PointerInt(externalArgs.count * MemoryLayout<_PointerInt>.size))
+       }
+ 
+-      let (typeSize, typeAlignMask) = unsafe arguments.getLayout(patternArgs)
++      let layout = unsafe arguments.getLayout(patternArgs)
++      let typeSize = Int(layout.size), typeAlignMask = Int(layout.alignmentMask)
+       var argumentSize = typeSize
+ 
+       // If an external property descriptor also has arguments, they'll be
+       // added to the end with pointer alignment.
+       if let externalArgs = unsafe externalArgs {
+-        argumentSize = MemoryLayout<Int>._roundingUpToAlignment(argumentSize)
+-        argumentSize += MemoryLayout<Int>.size * externalArgs.count
++        argumentSize = MemoryLayout<_PointerInt>._roundingUpToAlignment(argumentSize)
++        argumentSize += MemoryLayout<_PointerInt>.size * externalArgs.count
+       }
+ 
+       // The argument total size contains the padding and alignment bits
+@@ -4318,8 +4331,8 @@ internal struct InstantiateKeyPathBuffer: KeyPathPatternVisitor {
+         // If we're instantiating an external property without any local
+         // arguments, then we only need to instantiate the arguments to the
+         // property descriptor.
+-        let stride = MemoryLayout<Int>.size * externalArgs.count
+-        unsafe pushDest(stride)
++        let stride = MemoryLayout<_PointerInt>.size * externalArgs.count
++        unsafe pushDest(_PointerInt(stride))
+         unsafe pushDest(__swift_keyPathGenericWitnessTable_addr())
+       }
+ 
+@@ -4374,7 +4387,7 @@ internal struct InstantiateKeyPathBuffer: KeyPathPatternVisitor {
+   mutating func finish() {
+     // Finally, push our max size at the end of the buffer (and round up if
+     // necessary).
+-    unsafe pushDest(maxSize)
++    unsafe pushDest(_PointerInt(truncatingIfNeeded: maxSize))
+ 
+     // Should have filled the entire buffer by the time we reach the end of the
+     // pattern.
+@@ -4487,7 +4500,7 @@ internal struct ValidatingInstantiateKeyPathBuffer: KeyPathPatternVisitor {
+ 
+   func checkSizeConsistency(checkMaxSize: Bool = false) {
+     let nextDest = unsafe instantiateVisitor.destData.baseAddress._unsafelyUnwrappedUnchecked
+-    let curSize = unsafe nextDest - origDest + MemoryLayout<Int>.size
++    let curSize = unsafe nextDest - origDest + MemoryLayout<_PointerInt>.size
+ 
+     let sizeVisitorSize = if checkMaxSize {
+       unsafe sizeVisitor.sizeWithMaxSize
+@@ -4511,8 +4524,8 @@ internal func _instantiateKeyPathBuffer(
+ ) -> UInt32? {
+   let destHeaderPtr = unsafe origDestData.baseAddress._unsafelyUnwrappedUnchecked
+   var destData = unsafe UnsafeMutableRawBufferPointer(
+-    start: destHeaderPtr.advanced(by: MemoryLayout<Int>.size),
+-    count: origDestData.count &- MemoryLayout<Int>.size)
++    start: destHeaderPtr.advanced(by: MemoryLayout<_PointerInt>.size),
++    count: origDestData.count &- MemoryLayout<_PointerInt>.size)
+ 
+ #if INTERNAL_CHECKS_ENABLED
+   // If checks are enabled, use a validating walker that ensures that the
+@@ -4546,7 +4559,7 @@ internal func _instantiateKeyPathBuffer(
+ 
+   // Write out the header.
+   let destHeader = unsafe KeyPathBuffer.Header(
+-    size: sizeBeforeMaxSize &- MemoryLayout<Int>.size,
++    size: sizeBeforeMaxSize &- MemoryLayout<_PointerInt>.size,
+     trivial: isTrivial,
+     hasReferencePrefix: endOfReferencePrefixComponent != nil,
+     isSingleComponent: walker.isPureStruct.count == 1
+@@ -4596,11 +4609,11 @@ public func _createOffsetBasedKeyPath(
+ 
+   // The buffer header is 32 bits, but components must start on a word
+   // boundary.
+-  let kpBufferSize = MemoryLayout<Int>.size + MemoryLayout<Int32>.size
++  let kpBufferSize = MemoryLayout<_PointerInt>.size + MemoryLayout<Int32>.size
+   let kp = unsafe kpTy._create(capacityInBytes: kpBufferSize) {
+     var builder = unsafe KeyPathBuffer.Builder($0)
+     let header = KeyPathBuffer.Header(
+-      size: kpBufferSize - MemoryLayout<Int>.size,
++      size: kpBufferSize - MemoryLayout<_PointerInt>.size,
+       trivial: true,
+       hasReferencePrefix: false,
+       isSingleComponent: true
+@@ -4669,14 +4682,14 @@ public func _rerootKeyPath<NewRoot>(
+   let newKpTy = _openExistential(existingKpTy.rootType, do: openedRoot(_:))
+ 
+   // Buffer header + padding (if needed)
+-  var capacity = MemoryLayout<Int>.size
++  var capacity = MemoryLayout<_PointerInt>.size
+ 
+   // Size of components
+   capacity += componentSize
+ 
+   // Max size at the end of the buffer
+-  capacity = MemoryLayout<Int>._roundingUpToAlignment(capacity)
+-  capacity += MemoryLayout<Int>.size
++  capacity = MemoryLayout<_PointerInt>._roundingUpToAlignment(capacity)
++  capacity += MemoryLayout<_PointerInt>.size
+ 
+   return unsafe newKpTy._create(
+     capacityInBytes: capacity
+@@ -4713,7 +4726,8 @@ public func _rerootKeyPath<NewRoot>(
+ 
+       // Append the max size at the end of the existing keypath's buffer to the
+       // end of the new keypath's buffer.
+-      unsafe builder.push(existingBuffer.maxSize)
++      unsafe builder.push(
++        _PointerInt(truncatingIfNeeded: existingBuffer.maxSize))
+     }
+   } as! PartialKeyPath<NewRoot>
+ }
+diff --git a/stdlib/public/core/Misc.swift b/stdlib/public/core/Misc.swift
+index 25600abd..07c0da8a 100644
+--- a/stdlib/public/core/Misc.swift
++++ b/stdlib/public/core/Misc.swift
+@@ -128,20 +128,20 @@ func _typeByName(_ name: String) -> Any.Type? {
+   let nameUTF8 = Array(name.utf8)
+   return nameUTF8.withUnsafeBufferPointer { (nameUTF8) in
+     return  unsafe _getTypeByMangledNameUntrusted(nameUTF8.baseAddress!,
+-                                  UInt(nameUTF8.endIndex))
++                                  _PointerUInt(nameUTF8.endIndex))
+   }
+ }
+ 
+ @_silgen_name("swift_stdlib_getTypeByMangledNameUntrusted")
+ internal func _getTypeByMangledNameUntrusted(
+   _ name: UnsafePointer<UInt8>,
+-  _ nameLength: UInt)
++  _ nameLength: _PointerUInt)
+   -> Any.Type?
+ 
+ @_silgen_name("swift_getTypeByMangledNameInEnvironment")
+ public func _getTypeByMangledNameInEnvironment(
+   _ name: UnsafePointer<UInt8>,
+-  _ nameLength: UInt,
++  _ nameLength: _PointerUInt,
+   genericEnvironment: UnsafeRawPointer?,
+   genericArguments: UnsafeRawPointer?)
+   -> Any.Type?
+@@ -149,7 +149,7 @@ public func _getTypeByMangledNameInEnvironment(
+ @_silgen_name("swift_getTypeByMangledNameInContext")
+ public func _getTypeByMangledNameInContext(
+   _ name: UnsafePointer<UInt8>,
+-  _ nameLength: UInt,
++  _ nameLength: _PointerUInt,
+   genericContext: UnsafeRawPointer?,
+   genericArguments: UnsafeRawPointer?)
+   -> Any.Type?
+diff --git a/stdlib/public/core/SIMDFloatConcreteOperations.swift.gyb b/stdlib/public/core/SIMDFloatConcreteOperations.swift.gyb
+index 6d2acd2b..848dd3b4 100644
+--- a/stdlib/public/core/SIMDFloatConcreteOperations.swift.gyb
++++ b/stdlib/public/core/SIMDFloatConcreteOperations.swift.gyb
+@@ -12,7 +12,7 @@
+ 
+ %{
+ from SwiftIntTypes import all_integer_types
+-word_bits = int(CMAKE_SIZEOF_VOID_P) * 8
++word_bits = 64 if 'SWIFT_WIDE_INT' in globals() else int(CMAKE_SIZEOF_VOID_P) * 8
+ storagescalarCounts = [2,4,8,16,32,64]
+ vectorscalarCounts = storagescalarCounts + [3]
+ }%
+diff --git a/stdlib/public/core/SIMDIntegerConcreteOperations.swift.gyb b/stdlib/public/core/SIMDIntegerConcreteOperations.swift.gyb
+index 963dfa75..35f2afe4 100644
+--- a/stdlib/public/core/SIMDIntegerConcreteOperations.swift.gyb
++++ b/stdlib/public/core/SIMDIntegerConcreteOperations.swift.gyb
+@@ -12,7 +12,7 @@
+ 
+ %{
+ from SwiftIntTypes import all_integer_types
+-word_bits = int(CMAKE_SIZEOF_VOID_P) * 8
++word_bits = 64 if 'SWIFT_WIDE_INT' in globals() else int(CMAKE_SIZEOF_VOID_P) * 8
+ storagescalarCounts = [2,4,8,16,32,64]
+ vectorscalarCounts = storagescalarCounts + [3]
+ }%
+diff --git a/stdlib/public/core/SIMDMaskConcreteOperations.swift.gyb b/stdlib/public/core/SIMDMaskConcreteOperations.swift.gyb
+index 58ad6e2f..96dd8767 100644
+--- a/stdlib/public/core/SIMDMaskConcreteOperations.swift.gyb
++++ b/stdlib/public/core/SIMDMaskConcreteOperations.swift.gyb
+@@ -12,7 +12,7 @@
+ 
+ %{
+ from SwiftIntTypes import all_signed_types
+-word_bits = int(CMAKE_SIZEOF_VOID_P) * 8
++word_bits = 64 if 'SWIFT_WIDE_INT' in globals() else int(CMAKE_SIZEOF_VOID_P) * 8
+ storagescalarCounts = [2,4,8,16,32,64]
+ vectorscalarCounts = storagescalarCounts + [3]
+ }%
+diff --git a/stdlib/public/core/SIMDVectorTypes.swift.gyb b/stdlib/public/core/SIMDVectorTypes.swift.gyb
+index 5524afdb..f945f840 100644
+--- a/stdlib/public/core/SIMDVectorTypes.swift.gyb
++++ b/stdlib/public/core/SIMDVectorTypes.swift.gyb
+@@ -12,7 +12,7 @@
+ 
+ %{
+ from SwiftIntTypes import all_integer_types
+-word_bits = int(CMAKE_SIZEOF_VOID_P) * 8
++word_bits = 64 if 'SWIFT_WIDE_INT' in globals() else int(CMAKE_SIZEOF_VOID_P) * 8
+ storagescalarCounts = [2,4,8,16,32,64]
+ vectorscalarCounts = storagescalarCounts + [3]
+ spelledNumbers = {
+diff --git a/stdlib/public/core/SetBridging.swift b/stdlib/public/core/SetBridging.swift
+index e07c5715..1ac6e35b 100644
+--- a/stdlib/public/core/SetBridging.swift
++++ b/stdlib/public/core/SetBridging.swift
+@@ -468,7 +468,7 @@ extension __CocoaSet.Index {
+   internal var handleBitPattern: UInt {
+     @_effects(readonly)
+     get {
+-      return unsafe unsafeBitCast(storage, to: UInt.self)
++      return unsafe UInt(unsafeBitCast(storage, to: _PointerUInt.self))
+     }
+   }
+ }
+diff --git a/stdlib/public/core/StringBridge.swift b/stdlib/public/core/StringBridge.swift
+index b68a9620..411c185e 100644
+--- a/stdlib/public/core/StringBridge.swift
++++ b/stdlib/public/core/StringBridge.swift
+@@ -348,10 +348,10 @@ internal enum _KnownCocoaString {
+     }
+ #endif
+ 
+-    switch unsafe unsafeBitCast(_swift_classOfObjCHeapObject(str), to: UInt.self) {
+-    case unsafe unsafeBitCast(__StringStorage.self, to: UInt.self):
++    switch unsafe unsafeBitCast(_swift_classOfObjCHeapObject(str), to: _PointerUInt.self) {
++    case unsafe unsafeBitCast(__StringStorage.self, to: _PointerUInt.self):
+       self = .storage
+-    case unsafe unsafeBitCast(__SharedStringStorage.self, to: UInt.self):
++    case unsafe unsafeBitCast(__SharedStringStorage.self, to: _PointerUInt.self):
+       self = .shared
+     default:
+       self = .cocoa
+diff --git a/stdlib/public/core/StringObject.swift b/stdlib/public/core/StringObject.swift
+index 7202cd54..12b25b9e 100644
+--- a/stdlib/public/core/StringObject.swift
++++ b/stdlib/public/core/StringObject.swift
+@@ -111,14 +111,14 @@ internal struct _StringObject {
+  
+   @usableFromInline @frozen
+   internal enum Variant {
+-    case immortal(UInt)
++    case immortal(_PointerUInt)
+     case native(AnyObject)
+     case bridged(_CocoaString)
+ 
+     @inlinable @inline(__always)
+     internal static func immortal(start: UnsafePointer<UInt8>) -> Variant {
+       let biased = UInt(bitPattern: start) &- _StringObject.nativeBias
+-      return .immortal(biased)
++      return .immortal(_PointerUInt(truncatingIfNeeded: biased))
+     }
+ 
+     @inlinable @inline(__always)
+@@ -128,8 +128,15 @@ internal struct _StringObject {
+     }
+   }
+ 
++  // As wide as a pointer, also where Int is wider: no string is longer.
+   @usableFromInline
+-  internal var _count: Int
++  internal var _countStorage: _PointerInt
++
++  @inlinable @inline(__always)
++  internal var _count: Int {
++    get { return Int(_countStorage) }
++    set { _countStorage = _PointerInt(truncatingIfNeeded: newValue) }
++  }
+ 
+   @usableFromInline
+   internal var _variant: Variant
+@@ -150,7 +157,7 @@ internal struct _StringObject {
+       "only the top byte can carry the discriminator and small count")
+ #endif
+ 
+-    self._count = count
++    self._countStorage = _PointerInt(truncatingIfNeeded: count)
+     self._variant = variant
+     self._discriminator = UInt8(truncatingIfNeeded: discriminator &>> 56)
+     self._flags = flags
+@@ -262,7 +269,7 @@ extension _StringObject {
+   @usableFromInline
+   internal var rawBits: RawBitPattern {
+     @inline(__always) get {
+-      let count = UInt64(truncatingIfNeeded: UInt(bitPattern: _count))
++      let count = UInt64(truncatingIfNeeded: _PointerUInt(bitPattern: _countStorage))
+       let payload = UInt64(truncatingIfNeeded: discriminatedObjectRawBits)
+                   & _StringObject.Nibbles.largeAddressMask
+       let flags = UInt64(truncatingIfNeeded: _flags)
+@@ -284,7 +291,7 @@ extension _StringObject {
+ #if _pointerBitWidth(_64)
+     return Builtin.reinterpretCast(_object)
+ #elseif _pointerBitWidth(_32) || _pointerBitWidth(_16)
+-    let low32: UInt
++    let low32: _PointerUInt
+     switch _variant {
+     case .immortal(let bitPattern):
+       low32 = bitPattern
+@@ -621,7 +628,7 @@ extension _StringObject {
+     let smallStringDiscriminatorAndCount: UInt64 = 0xFF00_0000_0000_0000
+ 
+     let leadingFour = Int(truncatingIfNeeded: word1)
+-    let nextFour = UInt(truncatingIfNeeded: word1 &>> 32)
++    let nextFour = _PointerUInt(truncatingIfNeeded: word1 &>> 32)
+     let smallDiscriminatorAndCount = word2 & smallStringDiscriminatorAndCount
+     let trailingTwo = UInt16(truncatingIfNeeded: word2)
+     self.init(
+diff --git a/stdlib/public/core/StringStorage.swift b/stdlib/public/core/StringStorage.swift
+index b60d8387..503c93d8 100644
+--- a/stdlib/public/core/StringStorage.swift
++++ b/stdlib/public/core/StringStorage.swift
+@@ -228,7 +228,7 @@ fileprivate func _allocate<T: AnyObject>(
+     allocSize = nil
+   #endif
+   if let allocSize {
+-    _internalInvariant(allocSize % MemoryLayout<Int>.stride == 0)
++    _internalInvariant(allocSize % MemoryLayout<_PointerInt>.stride == 0)
+ 
+     let realNumTailBytes = allocSize - numHeaderBytes
+     _internalInvariant(realNumTailBytes >= numTailBytes)
+@@ -243,7 +243,7 @@ fileprivate func _allocateStringStorage(
+   codeUnitCapacity capacity: Int,
+   precalculatedUTF16Count utf16Len: Int?
+ ) -> (__StringStorage, _CapacityAndFlags) {
+-  let pointerSize = MemoryLayout<Int>.stride
++  let pointerSize = MemoryLayout<_PointerInt>.stride
+   let headerSize = Int(_StringObject.nativeBias)
+   let codeUnitSize = capacity + 1 /* code units and null */
+ #if _pointerBitWidth(_64) && !WORKAROUND_LOW_ENTROPY_VA_BREADCRUMBS
+@@ -284,11 +284,23 @@ final internal class __StringStorage
+ #elseif _pointerBitWidth(_32) || _pointerBitWidth(_16)
+   // The total allocated storage capacity. Note that this includes the required
+   // nul-terminator.
+-  private var _realCapacity: Int
+-  private var _count: Int
++  private var _realCapacityStorage: _PointerInt
++  private var _countStorage: _PointerInt
+   private var _countFlags: UInt16
+   private var _capacityFlags: UInt16
+ 
++  // (Stored as wide as a pointer, also where Int is wider.)
++  @inline(__always)
++  private var _realCapacity: Int {
++    get { Int(_realCapacityStorage) }
++    set { _realCapacityStorage = _PointerInt(truncatingIfNeeded: newValue) }
++  }
++  @inline(__always)
++  private var _count: Int {
++    get { Int(_countStorage) }
++    set { _countStorage = _PointerInt(truncatingIfNeeded: newValue) }
++  }
++
+   @inline(__always)
+   internal var count: Int { _count }
+ 
+@@ -526,7 +538,7 @@ extension __StringStorage {
+     set(newValue) {
+       _internalInvariant(hasBreadcrumbs)
+       unsafe UnsafeMutableRawPointer(_realCapacityEnd).storeBytes(
+-        of: newValue, as: Int.self)
++        of: _PointerInt(truncatingIfNeeded: newValue), as: _PointerInt.self)
+       _internalInvariant(_oneCrumb == newValue)
+     }
+     @inline(__always) get {
+@@ -623,7 +635,7 @@ extension __StringStorage {
+       // The slot holds a raw integer (UTF-16 count), not an ARC reference.
+       // Use a raw store to avoid swift_release on the integer value.
+       unsafe UnsafeMutableRawPointer(_breadcrumbsAddress)
+-        .storeBytes(of: 0, as: Int.self)
++        .storeBytes(of: 0, as: _PointerInt.self)
+     }
+     _invariantCheck()
+   }
+diff --git a/stdlib/public/core/UInt128.swift b/stdlib/public/core/UInt128.swift
+index 1a311c52..0ddcbece 100644
+--- a/stdlib/public/core/UInt128.swift
++++ b/stdlib/public/core/UInt128.swift
+@@ -459,7 +459,7 @@ extension UInt128: BinaryInteger {
+   @available(SwiftStdlib 6.0, *)
+   @_transparent
+   public var _lowWord: UInt {
+-#if _pointerBitWidth(_64)
++#if _pointerBitWidth(_64) || hasFeature(WideInt)
+     UInt(Builtin.trunc_Int128_Int64(_value))
+ #elseif _pointerBitWidth(_32)
+     UInt(Builtin.trunc_Int128_Int32(_value))
+diff --git a/stdlib/public/core/VarArgs.swift b/stdlib/public/core/VarArgs.swift
+index 10de0a42..78e39012 100644
+--- a/stdlib/public/core/VarArgs.swift
++++ b/stdlib/public/core/VarArgs.swift
+@@ -212,6 +212,25 @@ public func getVaList(_ args: [CVarArg]) -> CVaListPointer {
+ 
+ @inlinable // c-abi
+ public func _encodeBitsAsWords<T>(_ x: T) -> [Int] {
++#if hasFeature(WideInt)
++  // One Int for each 32-bit slot of a C argument list.
++  var slots: [Int] = []
++  let slotSize = MemoryLayout<_PointerInt>.size
++  unsafe withUnsafeBytes(of: x) { bytes in
++    var offset = 0
++    while offset < bytes.count {
++      var slot: UInt32 = 0
++      var i = 0
++      while i < slotSize && offset + i < bytes.count {
++        slot |= unsafe UInt32(bytes[offset + i]) &<< UInt32(8 * i)
++        i += 1
++      }
++      slots.append(Int(Int32(bitPattern: slot)))
++      offset += slotSize
++    }
++  }
++  return slots
++#else
+   let result = [Int](
+     repeating: 0,
+     count: (MemoryLayout<T>.size + MemoryLayout<Int>.size - 1) / MemoryLayout<Int>.size)
+@@ -224,6 +243,7 @@ public func _encodeBitsAsWords<T>(_ x: T) -> [Int] {
+             size: UInt(MemoryLayout<T>.size))
+   }
+   return result
++#endif
+ }
+ 
+ // CVarArg conformances for the integer types.  Everything smaller
+@@ -231,6 +251,14 @@ public func _encodeBitsAsWords<T>(_ x: T) -> [Int] {
+ // encoding.
+ 
+ // Signed types
++#if hasFeature(WideInt)
++extension Int: _CVarArgAligned {
++  /// C passes a 64-bit integer at a multiple of its size.
++  @inlinable // c-abi
++  public var _cVarArgAlignment: Int { return MemoryLayout<Int64>.alignment }
++}
++#endif
++
+ extension Int: CVarArg {
+   /// Transform `self` into a series of machine words that can be
+   /// appropriately interpreted by C varargs.
+@@ -291,6 +319,14 @@ extension Int8: CVarArg {
+ }
+ 
+ // Unsigned types
++#if hasFeature(WideInt)
++extension UInt: _CVarArgAligned {
++  /// C passes a 64-bit integer at a multiple of its size.
++  @inlinable // c-abi
++  public var _cVarArgAlignment: Int { return MemoryLayout<Int64>.alignment }
++}
++#endif
++
+ extension UInt: CVarArg {
+   /// Transform `self` into a series of machine words that can be
+   /// appropriately interpreted by C varargs.
+@@ -621,7 +657,7 @@ final internal class __VaListBuilder {
+     // differs from ABI alignment on some architectures.
+ #if (arch(arm) && !os(iOS)) || arch(arm64_32) || arch(wasm32)
+     if let arg = arg as? _CVarArgAligned {
+-      let alignmentInWords = arg._cVarArgAlignment / MemoryLayout<Int>.size
++      let alignmentInWords = arg._cVarArgAlignment / MemoryLayout<_PointerInt>.size
+       let misalignmentInWords = unsafe count % alignmentInWords
+       if misalignmentInWords != 0 {
+         let paddingInWords = alignmentInWords - misalignmentInWords
+@@ -643,7 +679,7 @@ final internal class __VaListBuilder {
+   internal func va_list() -> CVaListPointer {
+     // Use Builtin.addressof to emphasize that we are deliberately escaping this
+     // pointer and assuming it is safe to do so.
+-    let emptyAddr = unsafe UnsafeMutablePointer<Int>(
++    let emptyAddr = unsafe UnsafeMutablePointer<_PointerInt>(
+       Builtin.addressof(&__VaListBuilder.alignedStorageForEmptyVaLists))
+     return unsafe CVaListPointer(_fromUnsafeMutablePointer: storage ?? emptyAddr)
+   }
+@@ -673,7 +709,7 @@ final internal class __VaListBuilder {
+ 
+     let allocatedStorage = unsafe storage!
+     for word in words {
+-      unsafe allocatedStorage[count] = word
++      unsafe allocatedStorage[count] = _PointerInt(truncatingIfNeeded: word)
+       unsafe count += 1
+     }
+   }
+@@ -682,21 +718,21 @@ final internal class __VaListBuilder {
+   internal func rawSizeAndAlignment(
+     _ wordCount: Int
+   ) -> (Builtin.Word, Builtin.Word) {
+-    return unsafe ((wordCount * MemoryLayout<Int>.stride)._builtinWordValue,
++    return unsafe ((wordCount * MemoryLayout<_PointerInt>.stride)._builtinWordValue,
+       requiredAlignmentInBytes._builtinWordValue)
+   }
+ 
+   @inlinable // c-abi
+-  internal func allocStorage(wordCount: Int) -> UnsafeMutablePointer<Int> {
++  internal func allocStorage(wordCount: Int) -> UnsafeMutablePointer<_PointerInt> {
+     let (rawSize, rawAlignment) = unsafe rawSizeAndAlignment(wordCount)
+     let rawStorage = Builtin.allocRaw(rawSize, rawAlignment)
+-    return unsafe UnsafeMutablePointer<Int>(rawStorage)
++    return unsafe UnsafeMutablePointer<_PointerInt>(rawStorage)
+   }
+ 
+   @usableFromInline // c-abi
+   internal func deallocStorage(
+     wordCount: Int,
+-    storage: UnsafeMutablePointer<Int>
++    storage: UnsafeMutablePointer<_PointerInt>
+   ) {
+     let (rawSize, rawAlignment) = unsafe rawSizeAndAlignment(wordCount)
+     Builtin.deallocRaw(storage._rawValue, rawSize, rawAlignment)
+@@ -717,7 +753,7 @@ final internal class __VaListBuilder {
+   @usableFromInline // c-abi
+   internal var allocated = 0
+   @usableFromInline // c-abi
+-  internal var storage: UnsafeMutablePointer<Int>?
++  internal var storage: UnsafeMutablePointer<_PointerInt>?
+ 
+ #if !_runtime(_ObjC)
+   @usableFromInline // c-abi
+diff --git a/stdlib/public/runtime/Casting.cpp b/stdlib/public/runtime/Casting.cpp
+index 5e639d81..2a6306f1 100644
+--- a/stdlib/public/runtime/Casting.cpp
++++ b/stdlib/public/runtime/Casting.cpp
+@@ -247,7 +247,7 @@ swift::swift_getMangledTypeName(const Metadata *type) {
+ 
+ TypeNamePair
+ swift::swift_getFunctionFullNameFromMangledName(
+-    const char *mangledNameStart, uintptr_t mangledNameLength) {
++    const char *mangledNameStart, __swift_uint_t mangledNameLength) {
+   llvm::StringRef mangledName(mangledNameStart, mangledNameLength);
+ 
+   auto &cache = MangledToPrettyFunctionNameCache.get();
+diff --git a/stdlib/public/runtime/ErrorDefaultImpls.cpp b/stdlib/public/runtime/ErrorDefaultImpls.cpp
+index 17a9f61b..2f8330d7 100644
+--- a/stdlib/public/runtime/ErrorDefaultImpls.cpp
++++ b/stdlib/public/runtime/ErrorDefaultImpls.cpp
+@@ -22,10 +22,10 @@ using namespace swift;
+ // @_silgen_name("_swift_stdlib_getDefaultErrorCode")
+ // func _getDefaultErrorCode<T : Error>(_ x: T) -> Int
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_SPI
+-intptr_t _swift_stdlib_getDefaultErrorCode(OpaqueValue *error,
++__swift_int_t _swift_stdlib_getDefaultErrorCode(OpaqueValue *error,
+                                            const Metadata *T,
+                                            const WitnessTable *Error) {
+-  intptr_t result;
++  __swift_int_t result;
+ 
+   switch (T->getKind()) {
+     case MetadataKind::Enum: 
+diff --git a/stdlib/public/runtime/HeapObject.cpp b/stdlib/public/runtime/HeapObject.cpp
+index 7daada4f..8f3b1f80 100644
+--- a/stdlib/public/runtime/HeapObject.cpp
++++ b/stdlib/public/runtime/HeapObject.cpp
+@@ -335,7 +335,8 @@ swift::swift_verifyEndOfLifetime(HeapObject *object) {
+ /// uninitialized except for its header.
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_SPI
+ HeapObject* swift_bufferAllocate(
+-  HeapMetadata const* bufferType, size_t size, size_t alignMask)
++  HeapMetadata const* bufferType, __swift_uint_t size,
++  __swift_uint_t alignMask)
+ {
+   return swift::swift_allocObject(bufferType, size, alignMask);
+ }
+diff --git a/stdlib/public/runtime/KeyPaths.cpp b/stdlib/public/runtime/KeyPaths.cpp
+index f93a3077..b50fefef 100644
+--- a/stdlib/public/runtime/KeyPaths.cpp
++++ b/stdlib/public/runtime/KeyPaths.cpp
+@@ -32,7 +32,7 @@ static bool equateGenericArguments(const void *a, const void *b, size_t bytes) {
+ }
+ 
+ SWIFT_CC(swift)
+-static intptr_t hashGenericArguments(const void *src, size_t bytes) {
++static __swift_int_t hashGenericArguments(const void *src, size_t bytes) {
+   // Generic arguments can't affect equality, since an equivalent key path may
+   // have been formed in a fully concrete context without capturing generic
+   // arguments. The implementation recognizes a hash value return of '0' as
+@@ -44,7 +44,7 @@ struct KeyPathGenericWitnessTable {
+   void *destroy;
+   SWIFT_CC(swift) void (* __ptrauth_swift_runtime_function_entry_with_key(swift::SpecialPointerAuthDiscriminators::KeyPathCopy) copy)(const void *src, void *dest, size_t bytes);
+   SWIFT_CC(swift) bool (* __ptrauth_swift_runtime_function_entry_with_key(swift::SpecialPointerAuthDiscriminators::KeyPathEquals) equals)(const void *, const void *, size_t);
+-  SWIFT_CC(swift) intptr_t (* __ptrauth_swift_runtime_function_entry_with_key(swift::SpecialPointerAuthDiscriminators::KeyPathHash) hash)(const void *src, size_t bytes);
++  SWIFT_CC(swift) __swift_int_t (* __ptrauth_swift_runtime_function_entry_with_key(swift::SpecialPointerAuthDiscriminators::KeyPathHash) hash)(const void *src, size_t bytes);
+ };
+ 
+ /// A prefab witness table for computed key path components that only include
+diff --git a/stdlib/public/runtime/ReflectionMirror.cpp b/stdlib/public/runtime/ReflectionMirror.cpp
+index 1dc94030..85f71f22 100644
+--- a/stdlib/public/runtime/ReflectionMirror.cpp
++++ b/stdlib/public/runtime/ReflectionMirror.cpp
+@@ -1059,13 +1059,13 @@ const Metadata *swift_reflectionMirror_normalizedType(OpaqueValue *value,
+ 
+ // func _getMetadataKind(_ type: Any.Type) -> UInt
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+-uintptr_t swift_getMetadataKind(const Metadata *type) {
+-  return static_cast<uintptr_t>(type->getKind());
++__swift_uint_t swift_getMetadataKind(const Metadata *type) {
++  return static_cast<__swift_uint_t>(type->getKind());
+ }
+ 
+ // func _getChildCount<T>(_: T, type: Any.Type) -> Int
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+-intptr_t swift_reflectionMirror_count(OpaqueValue *value,
++__swift_int_t swift_reflectionMirror_count(OpaqueValue *value,
+                                       const Metadata *type,
+                                       const Metadata *T) {
+   return call(value, T, type, [](ReflectionMirrorImpl *impl) {
+@@ -1075,7 +1075,7 @@ intptr_t swift_reflectionMirror_count(OpaqueValue *value,
+ 
+ // func _getChildCount(_ type: Any.Type) -> Int
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+-intptr_t swift_reflectionMirror_recursiveCount(const Metadata *type) {
++__swift_int_t swift_reflectionMirror_recursiveCount(const Metadata *type) {
+   return call(nullptr, type, type, [](ReflectionMirrorImpl *impl) {
+     return impl->recursiveCount();
+   });
+@@ -1089,7 +1089,7 @@ intptr_t swift_reflectionMirror_recursiveCount(const Metadata *type) {
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+ const Metadata *swift_reflectionMirror_recursiveChildMetadata(
+                                        const Metadata *type,
+-                                       intptr_t index,
++                                       __swift_int_t index,
+                                        _FieldReflectionMetadata* field) {
+   return call(nullptr, type, type, [&](ReflectionMirrorImpl *impl) {
+     FieldType fieldInfo = impl->recursiveChildMetadata(index, &field->name,
+@@ -1106,9 +1106,9 @@ const Metadata *swift_reflectionMirror_recursiveChildMetadata(
+ //   index: Int
+ // ) -> Int
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+-intptr_t swift_reflectionMirror_recursiveChildOffset(
++__swift_int_t swift_reflectionMirror_recursiveChildOffset(
+                                        const Metadata *type,
+-                                       intptr_t index) {
++                                       __swift_int_t index) {
+   return call(nullptr, type, type, [&](ReflectionMirrorImpl *impl) {
+     return impl->recursiveChildOffset(index);
+   });
+@@ -1127,7 +1127,7 @@ intptr_t swift_reflectionMirror_recursiveChildOffset(
+ // ) -> Any
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+ AnyReturn swift_reflectionMirror_subscript(OpaqueValue *value, const Metadata *type,
+-                                           intptr_t index,
++                                           __swift_int_t index,
+                                            const char **outName,
+                                            void (**outFreeFunc)(const char *),
+                                            const Metadata *T) {
+diff --git a/stdlib/public/stubs/GlobalObjects.cpp b/stdlib/public/stubs/GlobalObjects.cpp
+index b2dcc406..c25819ae 100644
+--- a/stdlib/public/stubs/GlobalObjects.cpp
++++ b/stdlib/public/stubs/GlobalObjects.cpp
+@@ -110,7 +110,7 @@ swift::_SwiftEmptyDictionarySingleton swift::_swiftEmptyDictionarySingleton = {
+   },
+ 
+   // bucket 0 is unoccupied; other buckets are out-of-bounds
+-  static_cast<__swift_uintptr_t>(~1) // int metadata; 
++  static_cast<__swift_uint_t>(~1) // int metadata; 
+ };
+ 
+ SWIFT_RUNTIME_STDLIB_API
+@@ -137,7 +137,7 @@ swift::_SwiftEmptySetSingleton swift::_swiftEmptySetSingleton = {
+   },
+ 
+   // bucket 0 is unoccupied; other buckets are out-of-bounds
+-  static_cast<__swift_uintptr_t>(~1) // int metadata;
++  static_cast<__swift_uint_t>(~1) // int metadata;
+ };
+ 
+ static swift::_SwiftHashingParameters initializeHashingParameters() {

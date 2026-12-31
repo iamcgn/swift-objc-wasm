@@ -8,7 +8,7 @@ on:
     branches: ['claude/int64*']
     paths: ['int64/request.env']
 permissions:
-  contents: read
+  contents: write # the loop step pushes its logs to claude/int64-logs
   actions: read
 concurrency:
   group: int64-build-${{ github.ref }}
