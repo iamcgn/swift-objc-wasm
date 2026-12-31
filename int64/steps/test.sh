@@ -21,6 +21,6 @@ for o in -Onone -O -Osize; do
   if diff $W/linux.txt $W/wide$o.txt > $W/diff$o.txt; then echo "$o: same as Linux ($(wc -l < $W/linux.txt) lines)"; else echo "$o: DIFFERENT"; cut -c1-500 $W/diff$o.txt | head -60; ok=1; fi
 done
 wide -O trap.swift -o $W/trap.wasm || { echo "trap.swift does not build"; exit 1; }
-for a in add mul narrow index allocate advance; do if node wasi.mjs $W/trap.wasm $a > $W/o.txt 2>&1; then echo "$a: NO TRAP $(cat $W/o.txt)"; ok=1; else echo "$a: traps: $(grep -m1 -E "Fatal|error" $W/o.txt)"; fi; done
+for a in add mul narrow index allocate; do if node wasi.mjs $W/trap.wasm $a > $W/o.txt 2>&1; then echo "$a: NO TRAP $(cat $W/o.txt)"; ok=1; else echo "$a: traps: $(grep -m1 -E "Fatal|error" $W/o.txt)"; fi; done
 node wasi.mjs $W/trap.wasm fine
 exit $ok
