@@ -1,11 +1,11 @@
 # A first look at the library half with the released compiler, which takes minutes: it doesn't
 # know the feature, so a compilation condition stands in for it. Type errors are real; the code
 # it makes would not be.
-for i in 1 2 3; do swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734 && break; done || true
-SDK=$(find / -maxdepth 12 -type d -name WASI.sdk -not -path "/proc/*" 2>/dev/null | head -1); echo "sysroot $SDK"
+swift sdk list | grep -q wasm || for i in 1 2 3; do swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734 && break; done || true
+SDK=$(find / -maxdepth 12 -type d -name WASI.sdk -not -path "/proc/*" 2>/dev/null | head -1 || true); echo "sysroot $SDK"
 cd $S
 grep -rl 'hasFeature(WideInt)' swift/stdlib | xargs sed -i 's/hasFeature(WideInt)/SWIFT_WIDE_INT/g'
-cmake -G Ninja -S llvm-project/llvm -B /w/pre-llvm -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DLLVM_ENABLE_ZLIB=FALSE -DLLVM_ENABLE_LIBXML2=FALSE -DLLVM_ENABLE_LIBEDIT=FALSE -DLLVM_ENABLE_TERMINFO=FALSE -DLLVM_TARGETS_TO_BUILD=WebAssembly > /w/logs/pre-llvm.txt 2>&1 || tail -20 /w/logs/pre-llvm.txt
+[ -d /w/pre-llvm ] || cmake -G Ninja -S llvm-project/llvm -B /w/pre-llvm -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DLLVM_ENABLE_ZLIB=FALSE -DLLVM_ENABLE_LIBXML2=FALSE -DLLVM_ENABLE_LIBEDIT=FALSE -DLLVM_ENABLE_TERMINFO=FALSE -DLLVM_TARGETS_TO_BUILD=WebAssembly > /w/logs/pre-llvm.txt 2>&1 || tail -20 /w/logs/pre-llvm.txt
 B=/usr/bin
 cmake -G Ninja -S swift -B /w/pre -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=$B/clang -DCMAKE_CXX_COMPILER=$B/clang++ -DCMAKE_Swift_COMPILER=$B/swiftc -DCMAKE_AR=$B/llvm-ar -DCMAKE_RANLIB=$B/llvm-ranlib \
  -DCMAKE_SYSTEM_NAME=WASI -DCMAKE_SYSTEM_PROCESSOR=wasm32 -DUNIX=TRUE -DSWIFT_STDLIB_BUILD_TYPE=Release -DSWIFT_BUILD_RUNTIME_WITH_HOST_COMPILER=TRUE \
