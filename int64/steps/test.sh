@@ -11,7 +11,7 @@ STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32
 RES=$W/res; mkdir -p $RES; cp -R $R/wasi $R/shims $RES/; [ -e $RES/clang ] || cp -R $STOCK/swift.xctoolchain/usr/lib/swift_static/clang $RES/clang
 sed -i '/^-lobjc$/d' $RES/wasi/static-executable-args.lnk; R=$RES; [ -d $SYS/include ] || SYS=$STOCK/WASI.sdk
 echo "sysroot $SYS library $R"
-wide() { $T/usr/bin/swiftc -target wasm32-unknown-wasip1 -sdk $SYS -resource-dir $R -static-stdlib -swift-version 5 -enable-experimental-feature WideInt "$@"; }
+wide() { $T/usr/bin/swiftc -target wasm32-unknown-wasip1 -sdk $SYS -resource-dir $R -static-stdlib -swift-version 5 -Xclang-linker -resource-dir -Xclang-linker $RES/clang -enable-experimental-feature WideInt "$@"; }
 swiftc -swift-version 5 -parse-as-library core.swift -o $W/core-linux 2>/dev/null; $W/core-linux > $W/linux.txt || true
 ok=0
 for o in -Onone -O -Osize; do
