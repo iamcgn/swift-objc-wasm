@@ -1,38 +1,62 @@
-name: 64-bit Int web baseline
-# swiftui-web's Counter and the test programs with the released toolchain on Linux: what the
-# 64-bit Int variant is measured against.
+name: 64-bit Int, the published SDK
+# swiftui-web's claude/int64 branch with the released -int64 SDK: the sweep's job for EasyCrypto,
+# then Counter and EasyCrypto built by build-wasm.sh and opened in three browsers.
 on:
   push:
-    branches: ['claude/int64*']
-    paths: ['int64/tests/**', '.github/workflows/int64-web.yml']
+    branches: ['claude/int64']
+    paths: ['.github/workflows/int64-web.yml']
 permissions:
   contents: read
+defaults:
+  run: { shell: bash }
 jobs:
-  tests:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    container: { image: 'swift:6.4.4' }
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: for i in 1 2 3; do swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734 && break; done   # it sometimes crashes
-      - run: bash int64/tests/stock.sh
-  counter:
+  sweep:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     container: { image: 'swift:6.4.4' }
     steps:
       - uses: actions/checkout@v4
-        with: { repository: iamcgn/swiftui-web, persist-credentials: false }
+        with: { repository: iamcgn/swiftui-web, ref: claude/int64, persist-credentials: false }
+      - run: git config --global --add safe.directory '*'; scripts/apt-install.sh python3; scripts/objc-sdk/install-int64.sh; swift sdk list
+      - run: |
+          python3 -c "
+          import json; d=json.load(open('Tools/Coverage/corpus.json')); d['apps']=[a for a in d['apps'] if a.get('int64')]; json.dump(d, open('/tmp/corpus.json','w')); print(d['apps'])"
+          python3 Tools/Coverage/sweep.py plan --corpus /tmp/corpus.json --work /tmp/corpus -o plan.json
+          python3 Tools/Coverage/sweep.py fetch --plan plan.json --work /tmp/corpus --batch 0
+          python3 Tools/Coverage/sweep.py prepare --plan plan.json --work /tmp/corpus --batch 0 --root "$PWD" --ios -o /tmp/sweep
+          python3 Tools/Coverage/sweep.py run --plan plan.json --work /tmp/corpus --pkg /tmp/sweep --batch 0 --sdk swift-6.4.4-RELEASE_wasm-objc-int64 --show "" -o results-0.json | tail -20
+          python3 -c "
+          import json; r=json.load(open('results-0.json')); print(r['sdk'], r['deps'], [(a['name'], [(t.get('module'), t['status'], len(t['errors'])) for t in a['targets']]) for a in r['apps']])"
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container: { image: 'swift:6.4.4' }
+    env: { HOME: /root }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ctl, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: iamcgn/swiftui-web, ref: claude/int64, path: web/swiftui-web, persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends brotli binaryen python3 git
-      - run: for i in 1 2 3; do swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734 && break; done   # it sometimes crashes
-      - run: git config --global --add safe.directory '*'; scripts/build-wasm.sh Examples/Counter 2>&1 | tail -60
       - run: |
-          cd Examples/Counter/.build/wasm/plugins/PackageToJS/outputs/Package; ls -l | head -30
-          for f in *.wasm; do echo "$f raw $(stat -c%s $f) brotli $(brotli -q 11 -c $f | wc -c)"; done
+          git config --global --add safe.directory '*'
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends brotli binaryen python3 git procps
+          web/swiftui-web/scripts/objc-sdk/install-int64.sh
+          mkdir -p web/easycrypto; cd web/easycrypto; git clone -q https://github.com/mehrankmlf/EasyCrypto app; git -C app checkout -q befca355402723af02d7ba250edc37c85b3dcf72; ln -s ../swiftui-web web
+          { cat ../../ctl/int64/easycrypto/Package.swift; echo '// swiftui-web: int64'; } > Package.swift
+      - name: Counter, --int64
+        run: |
+          cd web; swiftui-web/scripts/build-wasm.sh swiftui-web/Examples/Counter --int64 2>&1 | tail -30
+          cp -R swiftui-web/Examples/Counter/.build/wasm/plugins/PackageToJS/outputs/Package counterobjc64
+      - name: EasyCrypto, by its Package.swift's line
+        run: |
+          cd web; swiftui-web/scripts/build-wasm.sh easycrypto --product EasyCrypto 2>&1 | tail -30
+          cp -R easycrypto/.build/wasm/plugins/PackageToJS/outputs/Package easycrypto64
+          for f in */*.wasm; do echo "$f raw $(stat -c%s $f) brotli $(brotli -q 11 -c $f | wc -c)"; done
+      - name: Chromium, Firefox and WebKit
+        run: |
+          mkdir -p /w/logrepo; ln -s "$PWD/web" /w/web; export HERE=$PWD/ctl/int64; bash "$HERE/steps/browse.sh"
       - uses: actions/upload-artifact@v4
-        with: { name: counter32, path: Examples/Counter/.build/wasm/plugins/PackageToJS/outputs/Package, include-hidden-files: true, retention-days: 14 }
+        if: always()
+        with: { name: pages, path: /w/logrepo/pages, if-no-files-found: ignore }
