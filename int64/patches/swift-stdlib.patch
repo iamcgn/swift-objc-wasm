@@ -88,11 +88,41 @@ index 4056e7e7..bf674460 100644
      SWIFT_CONTEXT void *context
    ),
    void *bodyContext
+diff --git a/stdlib/public/CompatibilityOverride/CompatibilityOverrideConcurrency.def b/stdlib/public/CompatibilityOverride/CompatibilityOverrideConcurrency.def
+index 80e485d8..9f51693a 100644
+--- a/stdlib/public/CompatibilityOverride/CompatibilityOverrideConcurrency.def
++++ b/stdlib/public/CompatibilityOverride/CompatibilityOverrideConcurrency.def
+@@ -219,7 +219,7 @@ OVERRIDE_TASK(task_removePriorityEscalationHandler, void,
+ 
+ OVERRIDE_TASK(task_createNullaryContinuationJob, NullaryContinuationJob *,
+               SWIFT_EXPORT_FROM(swift_Concurrency), SWIFT_CC(swift), swift::,
+-              (size_t priority,
++              (__swift_uint_t priority,
+                AsyncTask *continuation), (priority, continuation))
+ 
+ HOOKED_OVERRIDE_TASK_NORETURN(task_asyncMainDrainQueue,
+@@ -354,8 +354,8 @@ OVERRIDE_TASK_GROUP(taskGroup_waitAll, void,
+ 
+ OVERRIDE_TASK_LOCAL(task_reportIllegalTaskLocalBindingWithinWithTaskGroup, void,
+                     SWIFT_EXPORT_FROM(swift_Concurrency), SWIFT_CC(swift), swift::,
+-                    (const unsigned char *file, uintptr_t fileLength,
+-                        bool fileIsASCII, uintptr_t line),
++                    (const unsigned char *file, __swift_uint_t fileLength,
++                        bool fileIsASCII, __swift_uint_t line),
+                     (file, fileLength, fileIsASCII, line))
+ 
+ OVERRIDE_TASK_LOCAL(task_localValuePush, void,
 diff --git a/stdlib/public/Concurrency/AsyncStream.cpp b/stdlib/public/Concurrency/AsyncStream.cpp
-index 57031e53..8beb964d 100644
+index 57031e53..310002bd 100644
 --- a/stdlib/public/Concurrency/AsyncStream.cpp
 +++ b/stdlib/public/Concurrency/AsyncStream.cpp
-@@ -19,7 +19,7 @@ namespace swift {
+@@ -14,12 +14,13 @@
+ 
+ #include "swift/Runtime/Config.h"
+ #include "swift/Threading/Mutex.h"
++#include "swift/shims/SwiftStdint.h"
+ 
+ namespace swift {
  // return the size in words for the given mutex primitive
  SWIFT_CC(swift)
  extern "C"
