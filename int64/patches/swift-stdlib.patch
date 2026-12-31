@@ -745,6 +745,36 @@ index ae60659a..430a0dcb 100644
      }
    }
  
+diff --git a/stdlib/public/core/Exclusivity.swift b/stdlib/public/core/Exclusivity.swift
+index 1070fd27..e9f10404 100644
+--- a/stdlib/public/core/Exclusivity.swift
++++ b/stdlib/public/core/Exclusivity.swift
+@@ -30,7 +30,12 @@ typealias AccessPointer = UnsafeMutablePointer<Access>
+   }
+ 
+   struct NextAndAction {
+-    private var rawValue: UInt
++    // As wide as a pointer: the runtime's access buffer is three pointers.
++    private var storage: _PointerUInt
++    private var rawValue: UInt {
++      get { UInt(storage) }
++      set { storage = _PointerUInt(truncatingIfNeeded: newValue) }
++    }
+ 
+     var action: Action {
+       get {
+@@ -175,9 +180,10 @@ fileprivate var accessHead: AccessPointer? {
+ internal func swift_beginAccess(
+   pointer: UnsafeRawPointer,
+   buffer: UnsafeMutableRawPointer,
+-  flags: UInt,
++  flags: _PointerUInt,
+   pc: UnsafeRawPointer?
+ ) {
++  let flags = UInt(flags)
+   // Make sure that Access fits in the value buffer. This should be a static
+   // assert, but we'll settle for a precondition for now. The optimizer should
+   // eliminate the check when it's true.
 diff --git a/stdlib/public/core/FloatingPointTypes.swift.gyb b/stdlib/public/core/FloatingPointTypes.swift.gyb
 index 6eaba82b..2a0ed053 100644
 --- a/stdlib/public/core/FloatingPointTypes.swift.gyb
