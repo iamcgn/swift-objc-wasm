@@ -352,7 +352,9 @@ patch("swift/lib/IRGen/IRGenSIL.cpp", [
     messenger =
         llvm::ConstantExpr::getBitCast(IGM.getObjCMsgSendFn(), IGM.PtrTy);
   }
-  llvm::CallInst *call = Builder.CreateCall(
+  // IRBuilderBase's overload: IRGen's Builder takes a FunctionPointer, and
+  // messenger is a plain llvm::Value here (as patches/swift/0001 has it).
+  llvm::CallInst *call = Builder.IRBuilderBase::CreateCall(
       respondsToSelectorTy, messenger, {object, respondsToSelector, loadSel});""",
 "IGM.getObjCMsgLookupFunctionPointer(),\n                                   {object, respondsToSelector}"),
 ])
