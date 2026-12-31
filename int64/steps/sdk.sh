@@ -18,6 +18,7 @@ for kind in ${KINDS:-int64 int32 objc-int64 objc-int32}; do   # int32: the same 
     int64) P=$B/wasiswiftsdk-$L/Toolchains/wasm32-unknown-wasip1-wide/usr;;
     int32) P=$B/wasiswiftsdk-$L/Toolchains/wasm32-unknown-wasip1/usr;;
   esac
+  case $kind in objc-int64) [ -d /w/objc-wide/install ] || continue;; objc-int32) [ -d /w/objc-plain/install ] || continue;; esac
   [ -d $P/lib/swift_static/wasi ] || { echo "no library for $kind at $P"; continue; }
   [ -e $O ] && mv $O /w/old-$kind-$(date +%s); mkdir -p $U/lib/swift
   cp -R $STOCK/WASI.sdk $X/; cp $STOCK/swift-sdk.json $X/; ln -s $T/usr/bin $U/bin
