@@ -1,6 +1,6 @@
 # Bring $S/<repo> to the release tag plus int64/patches/<repo>-*.patch, rewriting only the files
 # that differ from what the tree has, so an incremental build stays one.
-for repo in swift llvm-project wasi-libc swift-corelibs-foundation swift-foundation swift-foundation-icu; do
+for repo in swift llvm-project wasi-libc swift-corelibs-foundation swift-foundation swift-foundation-icu swift-experimental-string-processing; do
   ls "$HERE"/patches/$repo-*.patch >/dev/null 2>&1 || continue
   [ "$repo" = swift ] || case " $(ls $S) " in *) [ -d "$S/$repo" ] || continue;; esac
   cd "$S/$repo"
@@ -11,7 +11,7 @@ for repo in swift llvm-project wasi-libc swift-corelibs-foundation swift-foundat
   git read-tree int64-base
   for p in "$HERE"/patches/$repo-*.patch; do
     # "swift-" also begins the names of other repositories' patches.
-    case "$repo/$(basename $p)" in swift/swift-corelibs*|swift/swift-foundation*|swift-foundation/swift-foundation-icu*) continue;; esac
+    case "$repo/$(basename $p)" in swift/swift-corelibs*|swift/swift-experimental*|swift/swift-foundation*|swift-foundation/swift-foundation-icu*) continue;; esac
     git apply --cached "$p"; echo "applied $(basename $p)"
   done
   tree=$(git write-tree); unset GIT_INDEX_FILE

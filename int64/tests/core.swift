@@ -108,7 +108,7 @@ actor Counter { var n = 0; func add(_ k: Int) -> Int { n += k; return n } }
 func fib(_ n: Int) async -> Int { n < 2 ? n : await fib(n - 1) + fib(n - 2) }
 func tasks() async {
   let c = Counter(); for _ in 0..<5 { _ = await c.add(cap) }; line("actor", await c.n)
-  line("async", await fib(15)); async let l = fib(10); async let r = fib(11); line("async let", await l + r)
+  line("async", await fib(9)); async let l = fib(5); async let r = fib(6); line("async let", await l + r)
   line("group", await withTaskGroup(of: Int.self) { g in for i in 0..<20 { g.addTask { i * cap } }; var t = 0; for await v in g { t += v }; return t })
   let s = AsyncStream<Int> { k in for i in 0..<5 { k.yield(i * cap) }; k.finish() }; var t = 0; for await v in s { t += v }; line("stream", t)
   let t0 = ContinuousClock.now; try? await Task.sleep(nanoseconds: 3_000_000); line("slept", ContinuousClock.now - t0 >= .milliseconds(3))

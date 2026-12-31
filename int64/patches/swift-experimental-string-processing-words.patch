@@ -1,0 +1,75 @@
+diff --git a/Sources/_RegexParser/Utility/TypeConstruction.swift b/Sources/_RegexParser/Utility/TypeConstruction.swift
+index 54a7c92..24a9ecb 100644
+--- a/Sources/_RegexParser/Utility/TypeConstruction.swift
++++ b/Sources/_RegexParser/Utility/TypeConstruction.swift
+@@ -19,14 +19,21 @@
+ //                              const ValueWitnessTable *proposedWitnesses);
+ 
+ 
++// The runtime's size_t, where Int can be wider than a pointer.
++#if hasFeature(WideInt)
++private typealias RuntimeWord = Int32
++#else
++private typealias RuntimeWord = Int
++#endif
++
+ @_silgen_name("swift_getTupleTypeMetadata")
+ private func swift_getTupleTypeMetadata(
+-  request: Int,
+-  flags: Int,
++  request: RuntimeWord,
++  flags: RuntimeWord,
+   elements: UnsafePointer<Any.Type>?,
+   labels: UnsafePointer<Int8>?,
+   proposedWitnesses: UnsafeRawPointer?
+-) -> (value: Any.Type, state: Int)
++) -> (value: Any.Type, state: RuntimeWord)
+ 
+ public enum TypeConstruction {
+   /// Returns a tuple metatype of the given element types.
+@@ -65,7 +72,7 @@ public enum TypeConstruction {
+         return labels.withCString { labelsPtr in
+           swift_getTupleTypeMetadata(
+             request: 0,
+-            flags: flags,
++            flags: RuntimeWord(flags),
+             elements: elementTypesBuffer.baseAddress,
+             labels: labelsPtr,
+             proposedWitnesses: nil
+@@ -74,7 +81,7 @@ public enum TypeConstruction {
+       } else {
+         return swift_getTupleTypeMetadata(
+           request: 0,
+-          flags: flags,
++          flags: RuntimeWord(flags),
+           elements: elementTypesBuffer.baseAddress,
+           labels: nil,
+           proposedWitnesses: nil
+diff --git a/Sources/_StringProcessing/Regex/DSLTree.swift b/Sources/_StringProcessing/Regex/DSLTree.swift
+index 62100f1..25e0556 100644
+--- a/Sources/_StringProcessing/Regex/DSLTree.swift
++++ b/Sources/_StringProcessing/Regex/DSLTree.swift
+@@ -528,13 +528,20 @@ struct CaptureTransform: Hashable, CustomStringConvertible {
+     }
+   }
+ 
++  // Half of a closure, where Int can be wider than a pointer.
++#if hasFeature(WideInt)
++  private typealias ClosureWord = Int32
++#else
++  private typealias ClosureWord = Int
++#endif
++
+   static func == (lhs: CaptureTransform, rhs: CaptureTransform) -> Bool {
+-    unsafeBitCast(lhs.closure, to: (Int, Int).self) ==
+-      unsafeBitCast(rhs.closure, to: (Int, Int).self)
++    unsafeBitCast(lhs.closure, to: (ClosureWord, ClosureWord).self) ==
++      unsafeBitCast(rhs.closure, to: (ClosureWord, ClosureWord).self)
+   }
+ 
+   func hash(into hasher: inout Hasher) {
+-    let (fn, ctx) = unsafeBitCast(closure, to: (Int, Int).self)
++    let (fn, ctx) = unsafeBitCast(closure, to: (ClosureWord, ClosureWord).self)
+     hasher.combine(fn)
+     hasher.combine(ctx)
+   }

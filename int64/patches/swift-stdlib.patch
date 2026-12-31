@@ -152,6 +152,52 @@ index 57031e53..310002bd 100644
    size_t words = sizeof(Mutex) / sizeof(void *);
    if (words < 1) { return 1; }
    return words;
+diff --git a/stdlib/public/Concurrency/Executor.swift b/stdlib/public/Concurrency/Executor.swift
+index 54a35c01..477347b6 100644
+--- a/stdlib/public/Concurrency/Executor.swift
++++ b/stdlib/public/Concurrency/Executor.swift
+@@ -822,8 +822,8 @@ public struct UnownedSerialExecutor: Sendable {
+     // The low bits of the witness table are used to encode the executor kind.
+     // any SerialExecutor needs a raw witness table pointer, so mask off the low
+     // bits, knowing the witness table pointer is aligned to the pointer size.
+-    let rawExecutorData = unsafe unsafeBitCast(executor, to: (UInt, UInt).self)
+-    let mask = unsafe ~(UInt(MemoryLayout<UnsafeRawPointer>.alignment) - 1)
++    let rawExecutorData = unsafe unsafeBitCast(executor, to: (_PointerUInt, _PointerUInt).self)
++    let mask = unsafe ~(_PointerUInt(MemoryLayout<UnsafeRawPointer>.alignment) - 1)
+     let alignedExecutor = (rawExecutorData.0, rawExecutorData.1 & mask)
+     return unsafe unsafeBitCast(alignedExecutor, to: (any SerialExecutor)?.self)
+   }
+@@ -870,7 +870,7 @@ public struct UnownedTaskExecutor: Sendable {
+ extension UnownedTaskExecutor: Equatable {
+   @inlinable
+   public static func == (_ lhs: UnownedTaskExecutor, _ rhs: UnownedTaskExecutor) -> Bool {
+-    unsafe unsafeBitCast(lhs.executor, to: (Int, Int).self) == unsafeBitCast(rhs.executor, to: (Int, Int).self)
++    unsafe unsafeBitCast(lhs.executor, to: (_PointerInt, _PointerInt).self) == unsafeBitCast(rhs.executor, to: (_PointerInt, _PointerInt).self)
+   }
+ }
+ 
+@@ -884,7 +884,7 @@ extension UnownedTaskExecutor {
+   /// in user code
+   @_alwaysEmitIntoClient
+   public func hash(into hasher: inout Hasher) {
+-    let (ident, impl) = unsafe unsafeBitCast(self.executor, to: (Int, Int).self)
++    let (ident, impl) = unsafe unsafeBitCast(self.executor, to: (_PointerInt, _PointerInt).self)
+     hasher.combine(ident)
+     hasher.combine(impl)
+   }
+diff --git a/stdlib/public/Concurrency/Task+TaskExecutor.swift b/stdlib/public/Concurrency/Task+TaskExecutor.swift
+index cfe8dbf1..b2b33a9d 100644
+--- a/stdlib/public/Concurrency/Task+TaskExecutor.swift
++++ b/stdlib/public/Concurrency/Task+TaskExecutor.swift
+@@ -239,7 +239,7 @@ internal func _getUndefinedTaskExecutor() -> Builtin.Executor {
+   // Rather than call into the runtime to return the
+   // `TaskExecutorRef::undefined()`` we this information to bitcast
+   // and return it directly.
+-  unsafe unsafeBitCast((UInt(0), UInt(0)), to: Builtin.Executor.self)
++  unsafe unsafeBitCast((_PointerUInt(0), _PointerUInt(0)), to: Builtin.Executor.self)
+ }
+ 
+ #endif // !SWIFT_STDLIB_TASK_TO_THREAD_MODEL_CONCURRENCY
 diff --git a/stdlib/public/Concurrency/Task.cpp b/stdlib/public/Concurrency/Task.cpp
 index c5a4a6bd..100bcfc9 100644
 --- a/stdlib/public/Concurrency/Task.cpp
@@ -166,9 +212,18 @@ index c5a4a6bd..100bcfc9 100644
    auto *job = swift_cxx_newObject<NullaryContinuationJob>(swift_task_getCurrent(),
          static_cast<JobPriority>(priority), continuation);
 diff --git a/stdlib/public/Concurrency/Task.swift b/stdlib/public/Concurrency/Task.swift
-index f5079812..966c5c4d 100644
+index f5079812..df6a58e7 100644
 --- a/stdlib/public/Concurrency/Task.swift
 +++ b/stdlib/public/Concurrency/Task.swift
+@@ -1036,7 +1036,7 @@ internal func _getGenericSerialExecutor() -> Builtin.Executor {
+   // As the runtime relies on this in multiple places,
+   // so instead of a runtime call to get this executor ref, we bitcast a "zero"
+   // of expected size to the builtin executor type.
+-  unsafe unsafeBitCast((UInt(0), UInt(0)), to: Builtin.Executor.self)
++  unsafe unsafeBitCast((_PointerUInt(0), _PointerUInt(0)), to: Builtin.Executor.self)
+ }
+ 
+ #if SWIFT_STDLIB_TASK_TO_THREAD_MODEL_CONCURRENCY
 @@ -1156,7 +1156,7 @@ func _reportUnexpectedExecutor(_ _filenameStart: Builtin.RawPointer,
  
  @available(SwiftStdlib 5.1, *)
