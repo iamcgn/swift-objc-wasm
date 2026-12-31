@@ -18,6 +18,8 @@ CFLAGS_COMMON=(-target wasm32-unknown-wasip1 --sysroot "$BUNDLE/WASI.sdk"
   -resource-dir "$BUNDLE/swift.xctoolchain/usr/lib/swift_static/clang"
   -O2 -g -fno-exceptions -Wall -Wextra -Wno-unused-parameter -Wno-unused-function
   -I "$HERE/include" -I "$HERE/src")
+# WIDE_INT=1: for a library whose Swift Int is 64 bits wide (NSInteger follows it).
+[[ "${WIDE_INT:-0}" == 1 ]] && CFLAGS_COMMON+=(-DSWIFT_WIDE_INT=1)
 mkdir -p "$OUT/obj"
 objs=()
 for f in "$HERE"/src/*.c; do

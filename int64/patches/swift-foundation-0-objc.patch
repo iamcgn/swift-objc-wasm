@@ -1,0 +1,14 @@
+diff --git a/Sources/FoundationEssentials/ProcessInfo/ProcessInfo+API.swift b/Sources/FoundationEssentials/ProcessInfo/ProcessInfo+API.swift
+index 4adf89b..30d1933 100644
+--- a/Sources/FoundationEssentials/ProcessInfo/ProcessInfo+API.swift
++++ b/Sources/FoundationEssentials/ProcessInfo/ProcessInfo+API.swift
+@@ -21,6 +21,9 @@ public final class ProcessInfo: Sendable {
+     public static let processInfo: ProcessInfo = ProcessInfo()
+ 
+     private let _processInfo: _ProcessInfo = _ProcessInfo.processInfo
++
++    // libobjc-wasm: a public init, as Apple's Foundation has.
++    public init() {}
+ }
+ 
+ // MARK: - Accessing Process Information

@@ -1861,7 +1861,7 @@ index 10de0a42..78e39012 100644
  #if !_runtime(_ObjC)
    @usableFromInline // c-abi
 diff --git a/stdlib/public/runtime/Casting.cpp b/stdlib/public/runtime/Casting.cpp
-index 5e639d81..2a6306f1 100644
+index 2cc329f6..28a836f0 100644
 --- a/stdlib/public/runtime/Casting.cpp
 +++ b/stdlib/public/runtime/Casting.cpp
 @@ -247,7 +247,7 @@ swift::swift_getMangledTypeName(const Metadata *type) {

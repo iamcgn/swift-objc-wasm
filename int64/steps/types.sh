@@ -21,5 +21,5 @@ if '-c' in a:
 os.execv('/usr/bin/swiftc', ['/usr/bin/swiftc', *a])
 W
 chmod +x /w/fake/swiftc
-sed -i 's#/usr/bin/swiftc #/w/fake/swiftc #g' /w/pre/build.ninja; cp -n /w/pre/CMakeFiles/rules.ninja /tmp/ 2>/dev/null; sed -i 's#/usr/bin/swiftc #/w/fake/swiftc #g' /w/pre/CMakeFiles/rules.ninja
-timeout 2400 ninja -C /w/pre -k 0 swift-stdlib-wasi-wasm32 > /w/logs/types-ninja.txt 2>&1 || true; tail -3 /w/logs/types-ninja.txt | cut -c1-300; grep -E "error:|Assertion|Stack dump|ninja:|FAILED|^[0-9]+\." /w/logs/types-ninja.txt | cut -c1-420 | awk '!s[$0]++' | head -500
+sed -i 's#/usr/bin/swiftc #/w/fake/swiftc #g' ${PD:-/w/pre}/build.ninja; cp -n ${PD:-/w/pre}/CMakeFiles/rules.ninja /tmp/ 2>/dev/null; sed -i 's#/usr/bin/swiftc #/w/fake/swiftc #g' ${PD:-/w/pre}/CMakeFiles/rules.ninja
+timeout 2400 ninja -C ${PD:-/w/pre} -k 0 swift-stdlib-wasi-wasm32 > /w/logs/types-ninja.txt 2>&1 || true; tail -3 /w/logs/types-ninja.txt | cut -c1-300; grep -E "error:|Assertion|Stack dump|ninja:|FAILED|^[0-9]+\." /w/logs/types-ninja.txt | cut -c1-420 | awk '!s[$0]++' | head -500
