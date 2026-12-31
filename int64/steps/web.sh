@@ -18,5 +18,6 @@ for what in ${WEB:-counter64 easycrypto counter32}; do case $what in
   counter64) build swiftui-web/Examples/Counter int64 counter64;;
   counter32) build swiftui-web/Examples/Counter int32 counter32;;
   easycrypto) bash swiftui-web/scripts/objc-sdk/add-api-notes.sh || true; build $W/easycrypto objc-int64 easycrypto64 --product EasyCrypto;;
+  counterobjc32) build swiftui-web/Examples/Counter objc-int32 counterobjc32;;
   counterobjc64) build swiftui-web/Examples/Counter objc-int64 counterobjc64;;
 esac; done

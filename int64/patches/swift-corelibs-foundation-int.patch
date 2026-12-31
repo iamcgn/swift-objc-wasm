@@ -456,3 +456,23 @@ index 7d7dda2..52163dd 100644
                  }
              }
          }
+diff --git a/Sources/FoundationXML/XMLNode.swift b/Sources/FoundationXML/XMLNode.swift
+index 5066560..9aaa49b 100644
+--- a/Sources/FoundationXML/XMLNode.swift
++++ b/Sources/FoundationXML/XMLNode.swift
+@@ -745,8 +745,13 @@ open class XMLNode: NSObject, NSCopying {
+      @abstract Returns the prefix foo in the name foo:bar.
+      */
+     open class func prefix(forName name: String) -> String? {
+-        var size: size_t = 0
+-        if _CFXMLGetLengthOfPrefixInQualifiedName(name, &size) {
++#if hasFeature(WideInt)
++        var length: _PointerUInt = 0 // C's size_t
++#else
++        var length: size_t = 0
++#endif
++        if _CFXMLGetLengthOfPrefixInQualifiedName(name, &length) {
++            let size = Int(length)
+             return name.withCString {
+                 $0.withMemoryRebound(to: UInt8.self, capacity: size) {
+                     return String(decoding: UnsafeBufferPointer(start: $0, count: size), as: UTF8.self)

@@ -14,6 +14,7 @@ for kind in ${KINDS:-int64 int32 objc-int64}; do   # int32: the same compiler wi
   N=${V}_wasm-$kind; O=$D/$N.artifactbundle; X=$O/$N/wasm32-unknown-wasip1; U=$X/swift.xctoolchain/usr
   case $kind in
     objc-int64) P=$B/wasiwideobjcstdlib-$L;;
+    objc-int32) P=$B/wasistdlib-$L;;
     int64) P=$B/wasiswiftsdk-$L/Toolchains/wasm32-unknown-wasip1-wide/usr;;
     int32) P=$B/wasiswiftsdk-$L/Toolchains/wasm32-unknown-wasip1/usr;;
   esac
@@ -22,14 +23,15 @@ for kind in ${KINDS:-int64 int32 objc-int64}; do   # int32: the same compiler wi
   cp -R $STOCK/WASI.sdk $X/; cp $STOCK/swift-sdk.json $X/; ln -s $T/usr/bin $U/bin
   swiftflags='"-static-stdlib"'; cflags=
   case $kind in
-    objc-int64)
+    objc-*)
+      F=$B/wasiswiftsdk-$L/foundation/wasm32-unknown-wasip1; I=/w/objc-plain/install
+      [ $kind = objc-int64 ] && { F=$F-wideobjc; I=/w/objc-wide/install; }
       W=$U/lib/swift_static/wasi; mkdir -p $W; tar -C $STOCK/swift.xctoolchain/usr/lib/swift_static --exclude=./wasi -c . | tar -x -C $U/lib/swift_static
       cp -R $P/lib/swift_static/wasi/. $W/; cp -R $P/lib/swift_static/shims/. $U/lib/swift_static/shims/
-      F=$B/wasiswiftsdk-$L/foundation/wasm32-unknown-wasip1-wideobjc
       for m in FoundationEssentials FoundationInternationalization _FoundationCollections; do
         mkdir -p $W/$m.swiftmodule; for e in swiftmodule swiftdoc; do [ -f $F/swift/$m.$e ] && cp $F/swift/$m.$e $W/$m.swiftmodule/wasm32-unknown-wasip1.$e; done; done
       cp $F/lib/lib{FoundationEssentials,FoundationInternationalization,_FoundationCollections,_FoundationCShims,_FoundationICU}.a $W/ || true
-      I=/w/objc-wide/install; cp -R $I/include/objc $I/include/Block $I/include/Block.h $X/WASI.sdk/include/; cp $I/lib/libobjc.a $W/; cp $I/lib/libobjc.a $X/WASI.sdk/lib/wasm32-wasip1/
+      cp -R $I/include/objc $I/include/Block $I/include/Block.h $X/WASI.sdk/include/; cp $I/lib/libobjc.a $W/; cp $I/lib/libobjc.a $X/WASI.sdk/lib/wasm32-wasip1/
       swiftflags='"-static-stdlib", "-Xfrontend", "-enable-objc-interop", "-Xfrontend", "-validate-tbd-against-ir=none", "-Xfrontend", "-disable-objc-attr-requires-foundation-module", "-Xfrontend", "-disable-ast-verifier", "-Xllvm", "-type-lowering-disable-verification"'
       cflags='"-fobjc-runtime=ios-7.0"';;
     *) cp -R $P/lib/swift_static $U/lib/; find $U -name "*.lnk" -exec sed -i '/^-lobjc$/d' {} +;;
