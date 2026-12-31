@@ -5,13 +5,14 @@ name: Linux SDKs
 # A dispatch on main with `release` publishes the archives under that tag, beside the macOS
 # releases (v*), and never as the repository's latest release.
 on:
-  push:
-    branches: ['claude/int64-sdk*']
-    paths: [.github/workflows/linux-sdk.yml]
   workflow_dispatch:
     inputs:
       compiler_run:
         description: "A run of this workflow whose compiler tree to use again, instead of building one"
+        type: string
+        default: ""
+      sdks_run:
+        description: "A run of this workflow whose archives to test and publish, instead of building them"
         type: string
         default: ""
       release:
@@ -33,7 +34,7 @@ defaults:
   run: { shell: bash }   # a container job's own default is sh
 jobs:
   compiler:
-    if: inputs.compiler_run == '' && github.event_name != 'push'
+    if: inputs.compiler_run == '' && inputs.sdks_run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     container:
@@ -56,7 +57,7 @@ jobs:
         with: { name: compiler-tree, path: /w/out, retention-days: 14, compression-level: 0 }
   sdks:
     needs: compiler
-    if: ${{ github.event_name != 'push' && !cancelled() && (needs.compiler.result == 'success' || needs.compiler.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.sdks_run == '' && (needs.compiler.result == 'success' || needs.compiler.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     container:
@@ -74,7 +75,7 @@ jobs:
         with:
           name: compiler-tree
           path: /w/in
-          run-id: ${{ inputs.compiler_run || (github.event_name == 'push' && '52972790506') || github.run_id }}
+          run-id: ${{ inputs.compiler_run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Unpack the compiler tree
         run: |
@@ -91,7 +92,7 @@ jobs:
           CLANG="$STAGED/bin/clang" WASMKIT=$(command -v wasmkit) BUNDLE=$(stock_wasi) WITH_OBJC=1 runtime/tests/run.sh
   test:
     needs: sdks
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (needs.sdks.result == 'success' || inputs.sdks_run != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     container: swift:6.4.4
@@ -103,7 +104,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
-        with: { name: linux-sdks, path: /w/sdks, run-id: '53001596302', github-token: '${{ github.token }}' }
+        with: { name: linux-sdks, path: /w/sdks, run-id: "${{ inputs.sdks_run || github.run_id }}", github-token: "${{ github.token }}" }
       - name: Install it from its archive
         run: |
           cd /w/sdks; sha256sum -c SHA256SUMS; cd "$GITHUB_WORKSPACE"
@@ -119,9 +120,10 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: linux-sdks, path: sdks }
+        with: { name: linux-sdks, path: sdks, run-id: "${{ inputs.sdks_run || github.run_id }}", github-token: "${{ github.token }}" }
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ inputs.release }}" }
         run: |
