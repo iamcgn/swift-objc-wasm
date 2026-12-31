@@ -14,3 +14,12 @@ void *memset(void *d, int v, size_t n) { __builtin_memset(d, v, n); return d; }
 void *memcpy(void *d, const void *s, size_t n) { __builtin_memcpy(d, s, n); return d; }
 void *memmove(void *d, const void *s, size_t n) { __builtin_memmove(d, s, n); return d; }
 int putchar(int c) { return c; }
+void *__stack_chk_guard = (void *)0x1234; void __stack_chk_fail(void) { __builtin_trap(); }
+#ifdef NEED_MULTI3 /* compiler-rt's, for a 64-bit multiply that checks for overflow */
+typedef unsigned long long u64; typedef long long i64;
+__int128 __multi3(__int128 a, __int128 b) {
+  u64 x = (u64)a, y = (u64)b, m = 0xffffffff, l = (x & m) * (y & m), t = l >> 32; l &= m;
+  t += (x >> 32) * (y & m); l += (t & m) << 32; u64 h = t >> 32; t = l >> 32; l &= m; t += (y >> 32) * (x & m);
+  l += (t & m) << 32; h += t >> 32; h += (x >> 32) * (y >> 32); h += (u64)(a >> 64) * y + x * (u64)(b >> 64);
+  return ((__int128)h << 64) | l; }
+#endif
