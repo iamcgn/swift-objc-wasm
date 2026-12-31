@@ -1,0 +1,60 @@
+=== types-ninja
+370-********************
+371-
+372-PLEASE ATTACH THE FOLLOWING FILES TO THE BUG REPORT:
+373-Preprocessed source(s) and associated run script(s) are located at:
+374-clang++: note: diagnostic msg: /tmp/SwiftValue-2026bc.mm
+375-clang++: note: diagnostic msg: /tmp/SwiftValue-2026bc.sh
+376-clang++: note: diagnostic msg: 
+377-
+378-********************
+379-[6/183] Generating /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule
+380-FAILED: [code=1] lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftdoc lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftinterface lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.private.swiftinterface /w/preo/lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule /w/preo/lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftdoc /w/preo/lib/swift/wasi/Swift.swiftmodule/wasm32-unkno
+381-cd /w/preo/stdlib/public/core && /usr/bin/cmake -E make_directory /w/preo/stdlib/public/core/WASI/wasm32 && /usr/bin/cmake -E remove -f /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftdoc /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftinterface /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.private.swiftinterface && /usr/bin/cmake -E make_directory /w/pr
+382-Command failed with exit code 1
+383-Command: /w/fake/swiftc -emit-module -o /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule -avoid-emit-module-source-info -sdk /root/.swiftpm/swift-sdks/swift-6.4.4-RELEASE_wasm-types.artifactbundle/swift-6.4.4-RELEASE_wasm-types/wasm32-unknown-wasip1/WASI.sdk -target wasm32-unknown-wasip1 -resource-dir /w/preo/./lib/swift -O -D SWIFT_COMPACT_ABSOLUTE_FUNCTION_POINTER -D SWIFT_ENABLE_EXPERIMENTAL_CONCURRENCY -D SWIFT_ENABLE_EXPERIMENTAL_DIFFERENTIABLE_PROGRAMMING -D
+384:error: compile command failed due to signal 6 (use -v to see invocation)
+385-<unknown>:0: error: fatal error encountered during compilation; please submit a bug report (https://swift.org/contributing/#reporting-bugs)
+386-<unknown>:0: note: Objective-C support is unimplemented for object file format
+387-Please submit a bug report (https://swift.org/contributing/#reporting-bugs) and include the crash backtrace.
+388-Stack dump:
+389-0.	<eof> parser at end of file
+390- #0 0x000055efac854228 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/usr/bin/swift-frontend+0x763f228)
+391- #1 0x000055efac851c65 llvm::sys::RunSignalHandlers() (/usr/bin/swift-frontend+0x763cc65)
+392- #2 0x000055efac854e81 SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0
+393- #3 0x00007f4f60446cb0 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x45cb0)
+394- #4 0x00007f4f604a728c pthread_kill (/usr/lib/x86_64-linux-gnu/libc.so.6+0xa628c)
+395- #5 0x00007f4f60446b7e raise (/usr/lib/x86_64-linux-gnu/libc.so.6+0x45b7e)
+396- #6 0x00007f4f604298ec abort (/usr/lib/x86_64-linux-gnu/libc.so.6+0x288ec)
+397- #7 0x000055efa60e676b (/usr/bin/swift-frontend+0xed176b)
+398- #8 0x000055efac7b33a6 llvm::report_fatal_error(llvm::Twine const&, bool) (/usr/bin/swift-frontend+0x759e3a6)
+=== pre-ninja
+9-[7/55] Building CXX object stdlib/public/runtime/CMakeFiles/swiftRuntimeCore-wasi-wasm32.dir/AnyHashableSupport.cpp.o
+10-clang++: warning: argument unused during compilation: '-fno-semantic-interposition' [-Wunused-command-line-argument]
+11-[8/55] Linking CXX static library lib/swift/wasi/wasm32/libswiftCommandLineSupport.a
+12-[9/55] Building CXX object stdlib/public/runtime/CMakeFiles/swiftRuntimeCore-wasi-wasm32.dir/Array.cpp.o
+13-clang++: warning: argument unused during compilation: '-fno-semantic-interposition' [-Wunused-command-line-argument]
+14-[10/55] Building CXX object stdlib/public/runtime/CMakeFiles/swiftRuntimeCore-wasi-wasm32.dir/__/CompatibilityOverride/CompatibilityOverride.cpp.o
+15-clang++: warning: argument unused during compilation: '-fno-semantic-interposition' [-Wunused-command-line-argument]
+16-[11/55] Building CXX object stdlib/public/runtime/CMakeFiles/swiftRuntimeCore-wasi-wasm32.dir/AutoDiffSupport.cpp.o
+17-clang++: warning: argument unused during compilation: '-fno-semantic-interposition' [-Wunused-command-line-argument]
+18-[12/55] Generating /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule
+19-FAILED: [code=1] lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftdoc lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftinterface lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.private.swiftinterface /w/preo/lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule /w/preo/lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftdoc /w/preo/lib/swift/wasi/Swift.swiftmodule/wasm32-unknow
+20-cd /w/preo/stdlib/public/core && /usr/bin/cmake -E make_directory /w/preo/stdlib/public/core/WASI/wasm32 && /usr/bin/cmake -E remove -f /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftdoc /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftinterface /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.private.swiftinterface && /usr/bin/cmake -E make_directory /w/pre
+21-Command failed with exit code 1
+22-Command: /usr/bin/swiftc -emit-module -o /w/preo/./lib/swift/wasi/Swift.swiftmodule/wasm32-unknown-wasip1.swiftmodule -avoid-emit-module-source-info -sdk /root/.swiftpm/swift-sdks/swift-6.4.4-RELEASE_wasm-types.artifactbundle/swift-6.4.4-RELEASE_wasm-types/wasm32-unknown-wasip1/WASI.sdk -target wasm32-unknown-wasip1 -resource-dir /w/preo/./lib/swift -O -D SWIFT_COMPACT_ABSOLUTE_FUNCTION_POINTER -D SWIFT_ENABLE_EXPERIMENTAL_CONCURRENCY -D SWIFT_ENABLE_EXPERIMENTAL_DIFFERENTIABLE_PROGRAMMING -D
+23:error: compile command failed due to signal 6 (use -v to see invocation)
+24-<unknown>:0: error: fatal error encountered during compilation; please submit a bug report (https://swift.org/contributing/#reporting-bugs)
+25-<unknown>:0: note: Objective-C support is unimplemented for object file format
+26-Please submit a bug report (https://swift.org/contributing/#reporting-bugs) and include the crash backtrace.
+27-Stack dump:
+28-0.	<eof> parser at end of file
+29- #0 0x000056229c40e228 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/usr/bin/swift-frontend+0x763f228)
+30- #1 0x000056229c40bc65 llvm::sys::RunSignalHandlers() (/usr/bin/swift-frontend+0x763cc65)
+31- #2 0x000056229c40ee81 SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0
+32- #3 0x00007f10fd56ccb0 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x45cb0)
+33- #4 0x00007f10fd5cd28c pthread_kill (/usr/lib/x86_64-linux-gnu/libc.so.6+0xa628c)
+34- #5 0x00007f10fd56cb7e raise (/usr/lib/x86_64-linux-gnu/libc.so.6+0x45b7e)
+35- #6 0x00007f10fd54f8ec abort (/usr/lib/x86_64-linux-gnu/libc.so.6+0x288ec)
+36- #7 0x0000562295ca076b (/usr/bin/swift-frontend+0xed176b)
+37- #8 0x000056229c36d3a6 llvm::report_fatal_error(llvm::Twine const&, bool) (/usr/bin/swift-frontend+0x759e3a6)
