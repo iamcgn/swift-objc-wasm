@@ -687,7 +687,7 @@ index 96eec3a9..ba187508 100644
  class struct(object):
    def __init__(self, **kw):
 diff --git a/stdlib/public/core/KeyPath.swift b/stdlib/public/core/KeyPath.swift
-index c722663b..6b9094f2 100644
+index c722663b..8080c588 100644
 --- a/stdlib/public/core/KeyPath.swift
 +++ b/stdlib/public/core/KeyPath.swift
 @@ -164,7 +164,7 @@ public class AnyKeyPath: _AppendKeyPath {
@@ -941,6 +941,15 @@ index c722663b..6b9094f2 100644
      }
      return 0
    }
+@@ -1883,7 +1889,7 @@ internal struct RawKeyPathComponent {
+       if header.hasComputedArguments,
+          let destructor = unsafe _computedArgumentWitnesses.destroy {
+         unsafe destructor(_computedMutableArguments,
+-                 _computedArgumentSize.argumentSize &- _computedArgumentWitnessSizeAdjustment)
++                 _PointerInt(_computedArgumentSize.argumentSize &- _computedArgumentWitnessSizeAdjustment))
+       }
+     case .external:
+       _internalInvariantFailure("should have been instantiated away")
 @@ -1916,27 +1922,28 @@ internal struct RawKeyPathComponent {
      case .computed:
        // Fields are pointer-aligned after the header
