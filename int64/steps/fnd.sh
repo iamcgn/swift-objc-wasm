@@ -1,4 +1,5 @@
 # Type-checks Foundation against the library half that types.sh wrote.
+set +e +o pipefail
 cat > /w/fake/swiftc <<'W'
 #!/usr/bin/env python3
 import subprocess, sys, os, json
