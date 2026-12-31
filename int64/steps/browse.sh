@@ -1,6 +1,6 @@
 # The built pages in Chromium, Firefox and WebKit.
 command -v npm >/dev/null || apt-get install -y -qq --no-install-recommends npm >/dev/null 2>&1 || true
-mkdir -p /tmp/pw; cd /tmp/pw; [ -d node_modules/playwright ] || { npm init -y >/dev/null; npm install --no-audit --no-fund playwright >/dev/null 2>&1; npx playwright install --with-deps chromium firefox webkit > pw.log 2>&1 || tail -3 pw.log; }
+export HOME=/root; mkdir -p /tmp/pw; cd /tmp/pw; [ -d node_modules/playwright ] || { npm init -y >/dev/null; npm install --no-audit --no-fund playwright >/dev/null 2>&1; npx playwright install --with-deps chromium firefox webkit > pw.log 2>&1 || tail -3 pw.log; }
 pkill -f "http.server 8790" || true; python3 -m http.server 8790 --bind 127.0.0.1 --directory /w/web >/dev/null 2>&1 & sleep 1
 mkdir -p /w/web/pages /w/logrepo/pages; rc=0; U=http://127.0.0.1:8790/pages
 for n in counter64 counterobjc64 counterobjc32 easycrypto64; do [ -d /w/web/$n ] || continue
