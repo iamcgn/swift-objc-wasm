@@ -5,7 +5,7 @@ T=$S/build/b/toolchain-linux-x86_64
 ARGS=(
   --release --assertions --build-subdir b --reconfigure
   --skip-build-benchmarks --skip-test-swift --skip-test-cmark --skip-build-compiler-rt
-  --skip-early-swift-driver --skip-early-swiftsyntax --build-swift-libexec=0 --bootstrapping=hosttools
+  --skip-early-swift-driver --build-swift-libexec=0 --bootstrapping=hosttools
   --host-cc=/usr/bin/clang --host-cxx=/usr/bin/clang++
   --llvm-targets-to-build="X86;WebAssembly"
   --install-swift --install-llvm --install-prefix=/usr --install-destdir="$T"
