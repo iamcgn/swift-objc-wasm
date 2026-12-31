@@ -5,12 +5,14 @@ T=$S/build/b/toolchain-linux-x86_64
 ARGS=(
   --release --assertions --build-subdir b --reconfigure
   --skip-build-benchmarks --skip-test-swift --skip-test-cmark --skip-build-compiler-rt
-  --skip-early-swift-driver --build-swift-libexec=0 --bootstrapping=hosttools
+  --skip-early-swift-driver --build-swift-libexec=0 --skip-build-linux
+  --build-swift-dynamic-stdlib=0 --build-swift-dynamic-sdk-overlay=0 --build-swift-static-stdlib=0 --build-swift-static-sdk-overlay=0
+  --bootstrapping=hosttools
   --host-cc=/usr/bin/clang --host-cxx=/usr/bin/clang++
   --llvm-targets-to-build="X86;WebAssembly"
   --install-swift --install-llvm --install-prefix=/usr --install-destdir="$T"
   "--llvm-install-components=llvm-ar;llvm-nm;llvm-ranlib;llvm-objdump;llvm-objcopy;llvm-symbolizer;clang;clang-resource-headers;lld"
-  "--swift-install-components=back-deployment;compiler;clang-builtin-headers;libexec;stdlib;sdk-overlay;static-mirror-lib;toolchain-tools;license;sourcekit-inproc;swift-remote-mirror;swift-remote-mirror-headers"
+  "--swift-install-components=compiler;clang-builtin-headers;libexec;toolchain-tools;license"
   --extra-cmake-options="-DLLVM_PARALLEL_LINK_JOBS=1 -DSWIFT_PARALLEL_LINK_JOBS=1"
   --jobs 4
 )

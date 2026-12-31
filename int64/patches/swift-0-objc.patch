@@ -1,0 +1,1094 @@
+diff --git a/include/swift/Runtime/RuntimeFunctions.def b/include/swift/Runtime/RuntimeFunctions.def
+index b8919eb1..769df58b 100644
+--- a/include/swift/Runtime/RuntimeFunctions.def
++++ b/include/swift/Runtime/RuntimeFunctions.def
+@@ -1987,6 +1987,23 @@ FUNCTION(ObjCAllocWithZone, objc2, objc_allocWithZone,
+          RETURNS(ObjCPtrTy), ARGS(ObjCClassPtrTy), ATTRS(NoUnwind),
+          EFFECT(RuntimeEffect::Allocating),
+          UNKNOWN_MEMEFFECTS)
++// libobjc-wasm: lookup-based dispatch for targets without messenger trampolines.
++FUNCTION(ObjCMsgLookup, objc2, objc_msgLookup,
++         C_CC, AlwaysAvailable,
++         RETURNS(PtrTy), ARGS(ObjCPtrTy, ObjCSELTy), ATTRS(NoUnwind),
++         EFFECT(RuntimeEffect::ObjectiveC),
++         UNKNOWN_MEMEFFECTS)
++FUNCTION(ObjCMsgLookupSuper, objc2, objc_msgLookupSuper,
++         C_CC, AlwaysAvailable,
++         RETURNS(PtrTy), ARGS(ObjCSuperPtrTy, ObjCSELTy), ATTRS(NoUnwind),
++         EFFECT(RuntimeEffect::ObjectiveC),
++         UNKNOWN_MEMEFFECTS)
++FUNCTION(ObjCMsgLookupSuper2, objc2, objc_msgLookupSuper2,
++         C_CC, AlwaysAvailable,
++         RETURNS(PtrTy), ARGS(ObjCSuperPtrTy, ObjCSELTy), ATTRS(NoUnwind),
++         EFFECT(RuntimeEffect::ObjectiveC),
++         UNKNOWN_MEMEFFECTS)
++
+ FUNCTION(ObjCMsgSend, objc2, objc_msgSend,
+          C_CC, AlwaysAvailable,
+          RETURNS(VoidTy), NO_ARGS, NO_ATTRS, EFFECT(RuntimeEffect::ObjectiveC),
+diff --git a/lib/AST/ASTContext.cpp b/lib/AST/ASTContext.cpp
+index 4a3ca805..c1a779b4 100644
+--- a/lib/AST/ASTContext.cpp
++++ b/lib/AST/ASTContext.cpp
+@@ -1432,6 +1432,17 @@ DECLTYPE *ASTContext::get##NAME##Decl() const { \
+       } \
+     } \
+   } \
++  /* libobjc-wasm: on WebAssembly CGFloat lives in WebCGFloat, the bottom \
++   * module that the CoreGraphics and Foundation stand-ins build on. */ \
++  if (!getImpl().NAME##Decl && StringRef(#NAME) == "CGFloat") { \
++    if (ModuleDecl *M = getLoadedModule(getIdentifier("WebCGFloat"))) { \
++      SmallVector<ValueDecl *, 1> decls; \
++      M->lookupQualified(M, DeclNameRef(getIdentifier(#NAME)), SourceLoc(), \
++                         NL_OnlyTypes, decls); \
++      if (decls.size() == 1 && isa<DECLTYPE>(decls[0])) \
++        getImpl().NAME##Decl = cast<DECLTYPE>(decls[0]); \
++    } \
++  } \
+   \
+   return getImpl().NAME##Decl; \
+ } \
+@@ -6562,6 +6573,11 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+       addTrivial(Id_CGFloat, coreFoundation);
+     }
+ 
++    // libobjc-wasm: CGFloat's home on WebAssembly.
++    if (auto webCGFloat = getLoadedModule(getIdentifier("WebCGFloat"))) {
++      addTrivial(Id_CGFloat, webCGFloat);
++    }
++
+     // Pull SIMD types of size 2...4 from the SIMD module, if it exists.
+     if (auto simd = getLoadedModule(Id_simd)) {
+ #define MAP_SIMD_TYPE(BASENAME, _, __)                                  \
+@@ -6609,6 +6625,7 @@ ASTContext::getForeignRepresentationInfo(NominalTypeDecl *nominal,
+   conditionallyAddTrivial(nominal, getSwiftId(KnownFoundationEntity::NSZone), Id_ObjectiveC, true);
+   conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreGraphics"));
+   conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("CoreFoundation"));
++  conditionallyAddTrivial(nominal, Id_CGFloat, getIdentifier("WebCGFloat"));
+ #define MAP_SIMD_TYPE(BASENAME, _, __)                                         \
+   {                                                                            \
+     char name[] = #BASENAME "0";                                               \
+diff --git a/lib/AST/NameLookup.cpp b/lib/AST/NameLookup.cpp
+index a3d81aff..41287a05 100644
+--- a/lib/AST/NameLookup.cpp
++++ b/lib/AST/NameLookup.cpp
+@@ -677,6 +677,36 @@ static void recordShadowedDeclsAfterTypeMatch(
+         }
+       }
+ 
++      // libobjc-wasm: an iOS app compiled for WebAssembly keeps its iOS
++      // availability attributes, but they are inactive there. A declaration
++      // obsoleted on iOS yields to one that is not: an app that names it
++      // unqualified deploys past the obsoleting version (on iOS the two would
++      // be ambiguous otherwise), so the other is the one it means.
++      if (ctx.LangOpts.Target.isOSWASI()) {
++        auto obsoletedOnIOS = [](const Decl *decl) {
++          for (auto attr : decl->getSemanticAvailableAttrs(
++                   /*includeInactive=*/true)) {
++            if (!attr.isPlatformSpecific() || !attr.getObsoleted())
++              continue;
++            auto platform = attr.getPlatform();
++            if (platform == PlatformKind::iOS ||
++                platform == PlatformKind::iOSApplicationExtension)
++              return true;
++          }
++          return false;
++        };
++        bool firstObsoleted = obsoletedOnIOS(firstDecl);
++        if (firstObsoleted != obsoletedOnIOS(secondDecl)) {
++          if (firstObsoleted) {
++            shadowed.insert(firstDecl);
++            break;
++          } else {
++            shadowed.insert(secondDecl);
++            continue;
++          }
++        }
++      }
++
+       // Don't apply module-shadowing rules to members of protocol types.
+       if (isa<ProtocolDecl>(firstDecl->getDeclContext()) ||
+           isa<ProtocolDecl>(secondDecl->getDeclContext()))
+diff --git a/lib/AST/Type.cpp b/lib/AST/Type.cpp
+index 08754c4b..59d5ff47 100644
+--- a/lib/AST/Type.cpp
++++ b/lib/AST/Type.cpp
+@@ -1304,9 +1304,12 @@ bool TypeBase::isCGFloat() {
+   auto *module = DC->getParentModule();
+   // On macOS `CGFloat` is part of a `CoreGraphics` module,
+   // but on Linux it could be found in `Foundation`.
++  // libobjc-wasm: on WebAssembly it lives in `WebCGFloat`, the bottom module
++  // that the CoreGraphics and Foundation stand-ins build on.
+   return (module->getName().is("CoreGraphics") ||
+           module->getName().is("Foundation")   ||
+-          module->getName().is("CoreFoundation")) &&
++          module->getName().is("CoreFoundation") ||
++          module->getName().is("WebCGFloat")) &&
+          NTD->getName().is("CGFloat");
+ }
+ 
+diff --git a/lib/ClangImporter/ImportDecl.cpp b/lib/ClangImporter/ImportDecl.cpp
+index 5a7272a4..61827fb6 100644
+--- a/lib/ClangImporter/ImportDecl.cpp
++++ b/lib/ClangImporter/ImportDecl.cpp
+@@ -440,6 +440,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
+   else
+     M = Impl.getNamedModule(SwiftModuleName);
+ 
++  // libobjc-wasm: on WebAssembly, CGFloat lives in WebCGFloat, which sits below
++  // the CoreGraphics stand-in, so a C header there may use CGFloat before any
++  // CoreGraphics module is loaded.
++  if (!M && CTypeKind == MappedCTypeKind::CGFloat)
++    M = Impl.getNamedModule("WebCGFloat");
++
+   if (!M) {
+     // User did not import the library module that contains the type we want to
+     // substitute.
+@@ -455,6 +461,12 @@ getSwiftStdlibType(const clang::TypedefNameDecl *D,
+     SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
+   }
+ 
++  if (!SwiftType && CTypeKind == MappedCTypeKind::CGFloat) {
++    // libobjc-wasm: on WebAssembly, look for CGFloat in WebCGFloat.
++    M = Impl.getNamedModule("WebCGFloat");
++    SwiftType = Impl.getNamedSwiftType(M, SwiftTypeName);
++  }
++
+   if (!SwiftType && !CanBeMissing) {
+     // The required type is not defined in the standard library.
+     // The required type is not defined in the library, or the user has not
+diff --git a/lib/IRGen/GenKeyPath.cpp b/lib/IRGen/GenKeyPath.cpp
+index ce65f64c..4d81e737 100644
+--- a/lib/IRGen/GenKeyPath.cpp
++++ b/lib/IRGen/GenKeyPath.cpp
+@@ -860,7 +860,15 @@ emitKeyPathComponent(IRGenModule &IGM,
+       // Foreign method refs identify using a selector
+       // reference, which is doubly-indirected and filled in with a unique
+       // pointer by dyld.
+-      if (declRef.isForeign) {
++      if (declRef.isForeign && IGM.getOptions().CompactAbsoluteFunctionPointer) {
++        // libobjc-wasm: WebAssembly cannot store a relative reference to a
++        // function in data. Refer to the selector reference slot instead; the
++        // runtime loads the uniqued selector through it at instantiation time.
++        assert(IGM.ObjCInterop && "foreign keypath component w/o objc interop?!");
++        idKind = KeyPathComponentHeader::Pointer;
++        idValue = IGM.getAddrOfObjCSelectorRef(declRef);
++        idResolution = KeyPathComponentHeader::IndirectPointer;
++      } else if (declRef.isForeign) {
+         assert(IGM.ObjCInterop && "foreign keypath component w/o objc interop?!");
+         idKind = KeyPathComponentHeader::Pointer;
+         // FIXME: In non-JIT mode, ideally we would just refer to the selector
+diff --git a/lib/IRGen/GenMeta.cpp b/lib/IRGen/GenMeta.cpp
+index d3a6b45d..6dfcad3d 100644
+--- a/lib/IRGen/GenMeta.cpp
++++ b/lib/IRGen/GenMeta.cpp
+@@ -2918,7 +2918,10 @@ namespace {
+               S.setPacked(true);
+               S.add(llvm::ConstantInt::get(IGM.Int8Ty, 255));
+               S.add(llvm::ConstantInt::get(IGM.Int8Ty, 9));
+-              S.addRelativeAddress(accessor);
++              // libobjc-wasm: a function reference, which WebAssembly stores as
++              // an absolute table index (the runtime reads this symbolic
++              // reference kind as a compact function pointer).
++              S.addCompactFunctionReference(accessor);
+ 
+               // And a null terminator!
+               S.addInt(IGM.Int8Ty, 0);
+diff --git a/lib/IRGen/GenObjC.cpp b/lib/IRGen/GenObjC.cpp
+index aa971abf..f6f91f6f 100644
+--- a/lib/IRGen/GenObjC.cpp
++++ b/lib/IRGen/GenObjC.cpp
+@@ -19,6 +19,8 @@
+ #include "llvm/IR/DerivedTypes.h"
+ #include "llvm/IR/Module.h"
+ #include "llvm/IR/InlineAsm.h"
++#include "llvm/IR/AttributeMask.h"
++#include "llvm/IR/IRBuilder.h"
+ 
+ #include "clang/AST/ASTContext.h"
+ #include "clang/AST/GlobalDecl.h"
+@@ -777,6 +779,66 @@ static llvm::FunctionType *getMsgSendSuperTy(IRGenModule &IGM,
+   return llvm::FunctionType::get(fnTy->getReturnType(), args, fnTy->isVarArg());
+ }
+ 
++/// libobjc-wasm: the IMP a message to nil calls, of the message's own type.
++///
++/// WebAssembly traps on an indirect call whose callee's type differs from the
++/// call's, so the runtime's one nil-receiver IMP (`id (id, SEL)`) cannot stand
++/// in for every message. A send whose receiver may be nil selects this
++/// do-nothing function instead, which answers zero (and zeroes an indirect
++/// result) as a message to nil does. The optimizer drops Swift's own nil check
++/// in `optional?.objcMethod()`, so any send can see a nil receiver.
++static llvm::Function *getObjCNilReceiverIMP(IRGenModule &IGM,
++                                             const Signature &sig) {
++  llvm::FunctionType *fnTy = sig.getType();
++  std::string printed;
++  {
++    llvm::raw_string_ostream os(printed);
++    fnTy->print(os);
++  }
++  // One function per LLVM type, named by the type itself so that every module
++  // agrees on it (linkonce_odr: the linker keeps one).
++  std::string name = "__swift_objc_wasm_nil_imp.";
++  for (unsigned char c : printed) {
++    if (llvm::isAlnum(c)) {
++      name += c;
++    } else {
++      name += '_';
++      name += llvm::hexdigit(c >> 4, /*LowerCase*/ true);
++      name += llvm::hexdigit(c & 15, /*LowerCase*/ true);
++    }
++  }
++  if (auto *existing = IGM.Module.getFunction(name))
++    return existing;
++
++  auto &ctx = IGM.getLLVMContext();
++  auto *fn = llvm::Function::Create(fnTy, llvm::GlobalValue::LinkOnceODRLinkage,
++                                    name, &IGM.Module);
++  fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
++  if (IGM.Triple.supportsCOMDAT())
++    fn->setComdat(IGM.Module.getOrInsertComdat(name));
++  fn->setCallingConv(sig.getCallingConv());
++  // The parameters keep their attributes (an sret's type); the result has none,
++  // as zero may not satisfy them.
++  llvm::AttributeList attrs = sig.getAttributes();
++  fn->setAttributes(attrs.removeRetAttributes(
++      ctx, llvm::AttributeMask(attrs.getRetAttrs())));
++  fn->setDoesNotThrow();
++
++  llvm::IRBuilder<> b(llvm::BasicBlock::Create(ctx, "entry", fn));
++  for (auto &arg : fn->args()) {
++    if (!arg.hasStructRetAttr())
++      continue;
++    uint64_t size = IGM.DataLayout.getTypeAllocSize(arg.getParamStructRetType())
++                        .getFixedValue();
++    b.CreateMemSet(&arg, b.getInt8(0), size, llvm::MaybeAlign(1));
++  }
++  if (fnTy->getReturnType()->isVoidTy())
++    b.CreateRetVoid();
++  else
++    b.CreateRet(llvm::Constant::getNullValue(fnTy->getReturnType()));
++  return fn;
++}
++
+ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+                                   const ObjCMethod &methodInfo,
+                                   llvm::Value *selfValue,
+@@ -795,16 +857,21 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+ 
+   auto kind = methodInfo.getMessageKind();
+ 
++  // libobjc-wasm: WebAssembly type-checks indirect calls, so the IMP is looked
++  // up (objc_msgLookup / objc_msgLookupSuper2) and called with the method's own
++  // signature, receiving `self` rather than an objc_super struct.
++  const bool useMsgLookup = IGF.IGM.Triple.isOSBinFormatWasm();
++
+   Signature sig = IGF.IGM.getSignature(info.OrigFnType);
+   bool indirectResult =
+     sig.getForeignInfo().ClangInfo->getReturnInfo().isIndirect();
+-  if (kind != ObjCMessageKind::Normal) {
++  if (kind != ObjCMessageKind::Normal && !useMsgLookup) {
+     sig.setType(getMsgSendSuperTy(IGF.IGM, sig.getType(), indirectResult));
+   }
+ 
+   // Create the appropriate messenger function.
+   // FIXME: this needs to be target-specific.  Ask Clang for it!
+-  llvm::Constant *messenger = [&]() -> llvm::Constant* {
++  llvm::Constant *messenger = useMsgLookup ? nullptr : [&]() -> llvm::Constant* {
+     if (indirectResult && IGF.IGM.TargetInfo.ObjCUseStret) {
+       switch (kind) {
+       case ObjCMessageKind::Normal:
+@@ -832,7 +899,8 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+     }
+   }();
+ 
+-  messenger = llvm::ConstantExpr::getBitCast(messenger, IGF.IGM.PtrTy);
++  if (messenger)
++    messenger = llvm::ConstantExpr::getBitCast(messenger, IGF.IGM.PtrTy);
+ 
+   // super.constructor references an instance method (even though the
+   // decl is really a 'static' member). Similarly, destructors refer
+@@ -855,6 +923,32 @@ Callee irgen::getObjCMethodCallee(IRGenFunction &IGF,
+   Selector selector(method);
+   llvm::Value *selectorValue = IGF.emitObjCSelectorRefLoad(selector.str());
+ 
++  if (useMsgLookup) {
++    FunctionPointer lookup = [&]() -> FunctionPointer {
++      switch (kind) {
++      case ObjCMessageKind::Normal:
++        return IGF.IGM.getObjCMsgLookupFunctionPointer();
++      case ObjCMessageKind::Peer:
++        return IGF.IGM.getObjCMsgLookupSuperFunctionPointer();
++      case ObjCMessageKind::Super:
++        return IGF.IGM.getObjCMsgLookupSuper2FunctionPointer();
++      }
++      llvm_unreachable("unhandled kind");
++    }();
++    llvm::Value *imp =
++        IGF.Builder.CreateCall(lookup, {receiverValue, selectorValue});
++    // A super send's receiver is `self`; any other may be nil.
++    if (kind == ObjCMessageKind::Normal) {
++      llvm::Value *isNil = IGF.Builder.CreateIsNull(receiverValue);
++      imp = IGF.Builder.CreateSelect(
++          isNil, getObjCNilReceiverIMP(IGF.IGM, sig), imp);
++    }
++    auto impFn = FunctionPointer::createUnsigned(
++        FunctionPointer::Kind::Function, imp, sig, /*useSignature*/ true);
++    // The IMP takes the receiver itself, even for super sends.
++    return Callee(std::move(info), impFn, selfValue, selectorValue);
++  }
++
+   auto fn =
+       FunctionPointer::forDirect(FunctionPointer::Kind::Function, messenger,
+                                  /*secondaryValue*/ nullptr, sig,
+diff --git a/lib/IRGen/IRGenSIL.cpp b/lib/IRGen/IRGenSIL.cpp
+index 1617e7d0..0c037286 100644
+--- a/lib/IRGen/IRGenSIL.cpp
++++ b/lib/IRGen/IRGenSIL.cpp
+@@ -5449,7 +5449,6 @@ void IRGenSILFunction::visitDynamicMethodBranchInst(DynamicMethodBranchInst *i){
+   llvm::Value *respondsToSelector
+     = emitObjCSelectorRefLoad("respondsToSelector:");
+   
+-  llvm::Constant *messenger = IGM.getObjCMsgSendFn();
+   llvm::Type *argTys[] = {
+     IGM.ObjCPtrTy,
+     IGM.Int8PtrTy,
+@@ -5457,7 +5456,15 @@ void IRGenSILFunction::visitDynamicMethodBranchInst(DynamicMethodBranchInst *i){
+   };
+   auto respondsToSelectorTy = llvm::FunctionType::get(IGM.Int1Ty, argTys,
+                                                       /*isVarArg*/ false);
+-  messenger = llvm::ConstantExpr::getBitCast(messenger, IGM.PtrTy);
++  llvm::Value *messenger;
++  if (IGM.Triple.isOSBinFormatWasm()) {
++    // libobjc-wasm: look the IMP up and call it with the right signature.
++    messenger = Builder.CreateCall(IGM.getObjCMsgLookupFunctionPointer(),
++                                   {object, respondsToSelector});
++  } else {
++    messenger =
++        llvm::ConstantExpr::getBitCast(IGM.getObjCMsgSendFn(), IGM.PtrTy);
++  }
+   llvm::CallInst *call = Builder.CreateCall(
+       respondsToSelectorTy, messenger, {object, respondsToSelector, loadSel});
+   call->setDoesNotThrow();
+diff --git a/lib/IRGen/SwiftTargetInfo.cpp b/lib/IRGen/SwiftTargetInfo.cpp
+index b8ed5876..9c7cead0 100644
+--- a/lib/IRGen/SwiftTargetInfo.cpp
++++ b/lib/IRGen/SwiftTargetInfo.cpp
+@@ -197,6 +197,9 @@ static void configureWasm32(IRGenModule &IGM, const llvm::Triple &triple,
+                             SwiftTargetInfo &target) {
+   target.LeastValidPointerValue =
+     SWIFT_ABI_WASM32_LEAST_VALID_POINTER;
++  // libobjc-wasm: messages are dispatched by looking up the IMP, which is then
++  // called with the method's own signature; there are no stret messengers.
++  target.ObjCUseStret = false;
+ }
+ 
+ /// Configure a default target.
+diff --git a/lib/SILGen/SILGenFunction.cpp b/lib/SILGen/SILGenFunction.cpp
+index cd9e4150..f9bdbe11 100644
+--- a/lib/SILGen/SILGenFunction.cpp
++++ b/lib/SILGen/SILGenFunction.cpp
+@@ -1233,6 +1233,78 @@ void SILGenFunction::emitArtificialTopLevel(Decl *mainDecl) {
+ 
+     auto *mainClass = cast<NominalTypeDecl>(mainDecl);
+ 
++    // libobjc-wasm: without Foundation's NSString there is no C UIApplicationMain
++    // to call. Call a Swift one from the UIKit module instead:
++    //   UIApplicationMain(_: Int32, _: argv, _: String?, _: String?) -> Int32
++    // with the class name from the module's NSStringFromClass(_: AnyClass) -> String.
++    if (!SGM.Types.getNSStringType()) {
++      ASTContext &ctx = getASTContext();
++      ModuleDecl *UIKitSwift = ctx.getLoadedModule(ctx.getIdentifier("UIKit"));
++      assert(UIKitSwift && "couldn't find a UIKit module for @UIApplicationMain");
++      auto lookupFunc = [&](StringRef name, unsigned numParams) -> FuncDecl * {
++        SmallVector<ValueDecl *, 4> found;
++        UIKitSwift->lookupQualified(UIKitSwift,
++                                    DeclNameRef(ctx.getIdentifier(name)),
++                                    SourceLoc(), NL_QualifiedDefault, found);
++        for (auto *vd : found)
++          if (auto *fd = dyn_cast<FuncDecl>(vd))
++            if (fd->getClangNode().isNull() &&
++                fd->getParameters()->size() == numParams)
++              return fd;
++        return nullptr;
++      };
++      FuncDecl *mainFn = lookupFunc("UIApplicationMain", 4);
++      FuncDecl *nameFn = lookupFunc("NSStringFromClass", 1);
++      assert(mainFn && nameFn &&
++             "UIKit lacks a Swift UIApplicationMain or NSStringFromClass");
++
++      // NSStringFromClass(Self.self as AnyClass)
++      CanType mainClassTy =
++          mainClass->getDeclaredInterfaceType()->getCanonicalType();
++      CanType metaTy =
++          CanMetatypeType::get(mainClassTy, MetatypeRepresentation::Thick);
++      CanType anyClassTy = CanExistentialMetatypeType::get(
++          ctx.getAnyObjectType(), MetatypeRepresentation::Thick);
++      auto conformances = collectExistentialConformances(metaTy, anyClassTy);
++      SILValue meta = B.createMetatype(
++          mainClass, SILType::getPrimitiveObjectType(metaTy));
++      meta = B.createInitExistentialMetatype(
++          mainClass, meta, SILType::getPrimitiveObjectType(anyClassTy),
++          conformances);
++      ManagedValue metaArg[] = {
++          ManagedValue::forObjectRValueWithoutOwnership(meta)};
++      ManagedValue name =
++          std::move(emitApplyOfLibraryIntrinsic(mainClass, nameFn,
++                                                SubstitutionMap(), metaArg,
++                                                SGFContext()))
++              .getAsSingleValue(*this, mainClass);
++
++      CanType optStringTy =
++          OptionalType::get(ctx.getStringDecl()->getDeclaredInterfaceType())
++              ->getCanonicalType();
++      auto &optStringTL = getTypeLowering(optStringTy);
++      ManagedValue optName = getOptionalSomeValue(mainClass, name, optStringTL);
++      ManagedValue nilName = emitManagedRValueWithCleanup(
++          getOptionalNoneValue(mainClass, optStringTL));
++
++      ManagedValue mainArgs[] = {
++          ManagedValue::forObjectRValueWithoutOwnership(argc),
++          ManagedValue::forObjectRValueWithoutOwnership(argv), nilName,
++          optName};
++      (void)emitApplyOfLibraryIntrinsic(mainClass, mainFn, SubstitutionMap(),
++                                        mainArgs, SGFContext());
++
++      SILValue r = B.createIntegerLiteral(
++          mainClass, SILType::getBuiltinIntegerType(32, ctx), 0);
++      auto rType = F.getConventions().getSingleSILResultType(
++          B.getTypeExpansionContext());
++      if (r->getType() != rType)
++        r = B.createStruct(mainClass, rType, r);
++      Cleanups.emitCleanupsForReturn(mainClass, NotForUnwind);
++      B.createReturn(mainClass, r);
++      return;
++    }
++
+     CanType NSStringTy = SGM.Types.getNSStringType();
+     CanType OptNSStringTy
+       = OptionalType::get(NSStringTy)->getCanonicalType();
+diff --git a/lib/Sema/CSSimplify.cpp b/lib/Sema/CSSimplify.cpp
+index 10119174..8aa4bdbc 100644
+--- a/lib/Sema/CSSimplify.cpp
++++ b/lib/Sema/CSSimplify.cpp
+@@ -11327,8 +11327,17 @@ static ConstraintFix *validateInitializerRef(ConstraintSystem &cs,
+ 
+   auto baseRange = baseExpr ? baseExpr->getSourceRange() : SourceRange();
+   // FIXME: The "hasClangNode" check here is a complete hack.
++  // libobjc-wasm: an `@objc dynamic` initializer is sent as a message, as an
++  // imported Objective-C one is, so it reaches a subclass's override through
++  // any metatype; on wasm, where UIKit is Swift, accept it the same way. Only
++  // a written `dynamic` counts: an override of an imported initializer is
++  // implicitly dynamic, and Swift still asks it to be `required`.
++  auto *dynamicAttr = init->getAttrs().getAttribute<DynamicAttr>();
++  bool objcDispatchedInit =
++      cs.getASTContext().LangOpts.Target.isOSBinFormatWasm() &&
++      init->isObjC() && dynamicAttr && !dynamicAttr->isImplicit();
+   if (isNonFinalClass(instanceType) && !isStaticallyDerived &&
+-      !init->hasClangNode() &&
++      !init->hasClangNode() && !objcDispatchedInit &&
+       !(init->isRequired() || init->getDeclContext()->getSelfProtocolDecl())) {
+     return AllowInvalidInitRef::dynamicOnMetatype(cs, baseType, init, baseRange,
+                                                   locator);
+diff --git a/lib/Sema/TypeCheckAttr.cpp b/lib/Sema/TypeCheckAttr.cpp
+index 264afcbe..ac55f367 100644
+--- a/lib/Sema/TypeCheckAttr.cpp
++++ b/lib/Sema/TypeCheckAttr.cpp
+@@ -908,6 +908,11 @@ static bool isRelaxedIBAction(ASTContext &ctx) {
+   if (ctx.LangOpts.Target.isXROS())
+     return true;
+ 
++  // libobjc-wasm: iOS apps compiled for WebAssembly keep their iOS action
++  // methods, which take zero, one or two parameters.
++  if (ctx.LangOpts.Target.isOSWASI())
++    return true;
++
+   return isiOS(ctx) || iswatchOS(ctx);
+ }
+ 
+diff --git a/stdlib/cmake/modules/AddSwiftStdlib.cmake b/stdlib/cmake/modules/AddSwiftStdlib.cmake
+index d5384106..2fdb896a 100644
+--- a/stdlib/cmake/modules/AddSwiftStdlib.cmake
++++ b/stdlib/cmake/modules/AddSwiftStdlib.cmake
+@@ -386,6 +386,17 @@ function(_add_target_variant_c_compile_flags)
+ 
+   if(NOT SWIFT_STDLIB_ENABLE_OBJC_INTEROP)
+     list(APPEND result "-DSWIFT_OBJC_INTEROP=0")
++  elseif("${CFLAGS_SDK}" STREQUAL "WASI")
++    # libobjc-wasm: Objective-C interop on WebAssembly. The is-Swift bit the
++    # compiler emits off-Darwin is 2; the runtime's non-Apple default is 1.
++    list(APPEND result "-DSWIFT_OBJC_INTEROP=1" "-DSWIFT_CLASS_IS_SWIFT_MASK=2ULL"
++         "-fobjc-runtime=ios-7.0")
++    if(SWIFT_WASI_OBJC_INCLUDE_DIR)
++      list(APPEND result "-I${SWIFT_WASI_OBJC_INCLUDE_DIR}")
++    endif()
++    if(SWIFT_WASI_OBJC_SHIMS_DIR)
++      list(APPEND result "-I${SWIFT_WASI_OBJC_SHIMS_DIR}")
++    endif()
+   endif()
+ 
+   if(SWIFT_STDLIB_COMPACT_ABSOLUTE_FUNCTION_POINTER)
+diff --git a/stdlib/cmake/modules/SwiftSource.cmake b/stdlib/cmake/modules/SwiftSource.cmake
+index 50191a26..7cea06da 100644
+--- a/stdlib/cmake/modules/SwiftSource.cmake
++++ b/stdlib/cmake/modules/SwiftSource.cmake
+@@ -633,6 +633,14 @@ function(_compile_swift_files
+ 
+   if(NOT SWIFT_STDLIB_ENABLE_OBJC_INTEROP)
+     list(APPEND swift_flags "-Xfrontend" "-disable-objc-interop")
++  elseif("${SWIFTFILE_SDK}" STREQUAL "WASI")
++    # libobjc-wasm: Objective-C interop on WebAssembly.
++    list(APPEND swift_flags "-Xfrontend" "-enable-objc-interop"
++         "-Xfrontend" "-disable-objc-attr-requires-foundation-module"
++         "-Xfrontend" "-validate-tbd-against-ir=none")   # TBDGen omits ObjC class symbols off Mach-O
++    if(SWIFT_WASI_OBJC_INCLUDE_DIR)
++      list(APPEND swift_flags "-Xcc" "-I${SWIFT_WASI_OBJC_INCLUDE_DIR}" "-I${SWIFT_WASI_OBJC_INCLUDE_DIR}")
++    endif()
+   endif()
+ 
+   if(SWIFT_STDLIB_EXPERIMENTAL_HERMETIC_SEAL_AT_LINK)
+diff --git a/stdlib/public/CMakeLists.txt b/stdlib/public/CMakeLists.txt
+index 17cbc9aa..689a30c7 100644
+--- a/stdlib/public/CMakeLists.txt
++++ b/stdlib/public/CMakeLists.txt
+@@ -413,6 +413,10 @@ endif()
+ 
+ if(SWIFT_BUILD_SDK_OVERLAY OR (SWIFT_BUILD_TEST_SUPPORT_MODULES AND SWIFT_BUILD_DYNAMIC_SDK_OVERLAY_default))
+   add_subdirectory(Platform)
++  # libobjc-wasm: the ObjectiveC overlay for WebAssembly with interop enabled.
++  if(SWIFT_STDLIB_ENABLE_OBJC_INTEROP AND "WASI" IN_LIST SWIFT_SDKS)
++    add_subdirectory(ObjectiveC)
++  endif()
+ endif()
+ 
+ if(SWIFT_BUILD_SDK_OVERLAY)
+diff --git a/stdlib/public/ObjectiveC/CMakeLists.txt b/stdlib/public/ObjectiveC/CMakeLists.txt
+new file mode 100644
+index 00000000..736bd4f1
+--- /dev/null
++++ b/stdlib/public/ObjectiveC/CMakeLists.txt
+@@ -0,0 +1,17 @@
++# Derived from stdlib/public/Darwin/ObjectiveC/CMakeLists.txt at swift-5.2-RELEASE of
++# the Swift.org open source project (Copyright (c) 2014 - 2017 Apple Inc. and the Swift
++# project authors; Apache License v2.0 with Runtime Library Exception; see
++# https://swift.org/LICENSE.txt). Modifications Copyright 2026 Corey Earwood and the
++# swift-objc-wasm contributors, under the same license.
++# SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
++# The ObjectiveC overlay for platforms using libobjc-wasm (WebAssembly).
++add_swift_target_library(swiftObjectiveC ${SWIFT_STDLIB_LIBRARY_BUILD_TYPES} IS_SDK_OVERLAY
++  ObjectiveC.swift
++
++  SWIFT_COMPILE_FLAGS
++    ${SWIFT_RUNTIME_SWIFT_COMPILE_FLAGS}
++    ${SWIFT_STANDARD_LIBRARY_SWIFT_FLAGS}
++    "-Xfrontend" "-disable-objc-attr-requires-foundation-module"
++  LINK_FLAGS "${SWIFT_RUNTIME_SWIFT_LINK_FLAGS}"
++  TARGET_SDKS WASI
++  INSTALL_IN_COMPONENT sdk-overlay)
+diff --git a/stdlib/public/ObjectiveC/ObjectiveC.swift b/stdlib/public/ObjectiveC/ObjectiveC.swift
+new file mode 100644
+index 00000000..251970a8
+--- /dev/null
++++ b/stdlib/public/ObjectiveC/ObjectiveC.swift
+@@ -0,0 +1,196 @@
++//===--- ObjectiveC.swift - The ObjectiveC overlay for libobjc-wasm -------===//
++//
++// This source file is part of the Swift.org open source project
++//
++// Copyright (c) 2014 - 2017 Apple Inc. and the Swift project authors
++// Licensed under Apache License v2.0 with Runtime Library Exception
++//
++// See https://swift.org/LICENSE.txt for license information
++// See https://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
++//
++// Modified for swift-objc-wasm; modifications Copyright 2026 Corey Earwood and
++// the swift-objc-wasm contributors, under the same license
++// (SPDX-License-Identifier: Apache-2.0 WITH Swift-exception).
++//
++// Ported from stdlib/public/Darwin/ObjectiveC/ObjectiveC.swift at
++// swift-5.2-RELEASE for platforms whose Objective-C runtime is libobjc-wasm:
++// the Darwin-only Bool-backed ObjCBool variant, the overlay shims and the
++// CVarArg conformance are gone, autoreleasepool calls the runtime directly, and
++// the types are Sendable. The compiler looks up `ObjCBool`, `Selector` and
++// `NSZone` in this module.
++//
++//===----------------------------------------------------------------------===//
++
++@_exported
++import ObjectiveC
++
++//===----------------------------------------------------------------------===//
++// Objective-C Primitive Types
++//===----------------------------------------------------------------------===//
++
++/// The Objective-C BOOL type.
++///
++/// On WebAssembly, as on 32-bit Darwin, Objective-C's BOOL type is a "signed
++/// char". The Clang importer imports it as ObjCBool.
++@frozen
++public struct ObjCBool : ExpressibleByBooleanLiteral, Sendable {
++  @usableFromInline var _value: Int8
++
++  @_transparent
++  init(_ value: Int8) {
++    self._value = value
++  }
++
++  @_transparent
++  public init(_ value: Bool) {
++    self._value = value ? 1 : 0
++  }
++
++  /// The value of `self`, expressed as a `Bool`.
++  @_transparent
++  public var boolValue: Bool {
++    return _value != 0
++  }
++
++  /// Create an instance initialized to `value`.
++  @_transparent
++  public init(booleanLiteral value: Bool) {
++    self.init(value)
++  }
++}
++
++extension ObjCBool : CustomReflectable {
++  /// Returns a mirror that reflects `self`.
++  public var customMirror: Mirror {
++    return Mirror(reflecting: boolValue)
++  }
++}
++
++extension ObjCBool : CustomStringConvertible {
++  /// A textual representation of `self`.
++  public var description: String {
++    return self.boolValue.description
++  }
++}
++
++// Functions used by the compiler to convert between Bool and ObjCBool.
++@_transparent
++public // COMPILER_INTRINSIC
++func _convertBoolToObjCBool(_ x: Bool) -> ObjCBool {
++  return ObjCBool(x)
++}
++
++@_transparent
++public // COMPILER_INTRINSIC
++func _convertObjCBoolToBool(_ x: ObjCBool) -> Bool {
++  return x.boolValue
++}
++
++/// The Objective-C SEL type.
++///
++/// The Clang importer imports SEL as Selector. A selector is the interned,
++/// canonical name of a method; equality is pointer equality.
++@frozen
++public struct Selector : ExpressibleByStringLiteral, @unchecked Sendable {
++  var ptr: OpaquePointer
++
++  /// Create a selector from a string.
++  public init(_ str : String) {
++    ptr = str.withCString { sel_registerName($0).ptr }
++  }
++
++  /// Create an instance initialized to `value`.
++  public init(stringLiteral value: String) {
++    self = sel_registerName(value)
++  }
++}
++
++extension Selector: Equatable, Hashable {
++  // The implementations for `==` and `hash(into:)` are synthesized by the
++  // compiler and use the value of `ptr`.
++}
++
++extension Selector : CustomStringConvertible {
++  /// A textual representation of `self`.
++  public var description: String {
++    return String(_sel: self)
++  }
++}
++
++extension String {
++  /// Construct the C string representation of an Objective-C selector.
++  public init(_sel: Selector) {
++    self = String(cString: sel_getName(_sel))
++  }
++}
++
++extension Selector : CustomReflectable {
++  /// Returns a mirror that reflects `self`.
++  public var customMirror: Mirror {
++    return Mirror(reflecting: String(_sel: self))
++  }
++}
++
++//===----------------------------------------------------------------------===//
++// NSZone
++//===----------------------------------------------------------------------===//
++
++@frozen
++public struct NSZone : @unchecked Sendable {
++  var pointer: OpaquePointer
++}
++
++//===----------------------------------------------------------------------===//
++// @autoreleasepool substitute
++//===----------------------------------------------------------------------===//
++
++public func autoreleasepool<Result>(
++  invoking body: () throws -> Result
++) rethrows -> Result {
++  let pool = objc_autoreleasePoolPush()
++  defer {
++    objc_autoreleasePoolPop(pool)
++  }
++  return try body()
++}
++
++//===----------------------------------------------------------------------===//
++// Mark YES and NO unavailable.
++//===----------------------------------------------------------------------===//
++
++@available(*, unavailable, message: "Use 'Bool' value 'true' instead")
++public var YES: ObjCBool {
++  fatalError("can't retrieve unavailable property")
++}
++@available(*, unavailable, message: "Use 'Bool' value 'false' instead")
++public var NO: ObjCBool {
++  fatalError("can't retrieve unavailable property")
++}
++
++//===----------------------------------------------------------------------===//
++// NSObject
++//===----------------------------------------------------------------------===//
++
++extension NSObject : Equatable, Hashable {
++  /// Returns a Boolean value indicating whether two values are
++  /// equal. `NSObject` implements this by calling `lhs.isEqual(rhs)`.
++  public static func == (lhs: NSObject, rhs: NSObject) -> Bool {
++    return lhs.isEqual(rhs)
++  }
++
++  /// The hash value; `NSObject` implements this by returning `self.hash`.
++  @nonobjc
++  public var hashValue: Int {
++    return hash
++  }
++
++  /// Hashes the essential components of this value by feeding them into the
++  /// given hasher; NSObject implements this by feeding `self.hash`.
++  public func hash(into hasher: inout Hasher) {
++    hasher.combine(self.hash)
++  }
++
++  public func _rawHashValue(seed: Int) -> Int {
++    return self.hash._rawHashValue(seed: seed)
++  }
++}
+diff --git a/stdlib/public/Resources/wasi/static-executable-args.lnk b/stdlib/public/Resources/wasi/static-executable-args.lnk
+index 59f938fb..11173f71 100644
+--- a/stdlib/public/Resources/wasi/static-executable-args.lnk
++++ b/stdlib/public/Resources/wasi/static-executable-args.lnk
+@@ -1,5 +1,6 @@
+ -static
+ -lswiftSwiftOnoneSupport
++-lobjc
+ -ldl
+ -lstdc++
+ -lm
+diff --git a/stdlib/public/SwiftShims/swift/shims/HeapObject.h b/stdlib/public/SwiftShims/swift/shims/HeapObject.h
+index 6a6bffb2..62ad7274 100644
+--- a/stdlib/public/SwiftShims/swift/shims/HeapObject.h
++++ b/stdlib/public/SwiftShims/swift/shims/HeapObject.h
+@@ -237,7 +237,7 @@ static_assert(alignof(HeapObject) == alignof(void*),
+   (__swift_uintptr_t) SWIFT_ABI_WASM32_LEAST_VALID_POINTER
+ 
+ #define _swift_abi_SwiftSpareBitsMask                                          \
+-  (__swift_uintptr_t) SWIFT_ABI_DEFAULT_SWIFT_SPARE_BITS_MASK
++  (__swift_uintptr_t) SWIFT_ABI_WASM32_SWIFT_SPARE_BITS_MASK
+ 
+ #define _swift_abi_ObjCReservedBitsMask                                        \
+   (__swift_uintptr_t) SWIFT_ABI_DEFAULT_OBJC_RESERVED_BITS_MASK
+diff --git a/stdlib/public/SwiftShims/swift/shims/ObjCShims.h b/stdlib/public/SwiftShims/swift/shims/ObjCShims.h
+index 98486435..0045c41c 100644
+--- a/stdlib/public/SwiftShims/swift/shims/ObjCShims.h
++++ b/stdlib/public/SwiftShims/swift/shims/ObjCShims.h
+@@ -28,8 +28,15 @@ extern "C" {
+ 
+ #ifdef __OBJC2__
+ 
++#if defined(__wasm__)
++// libobjc-wasm: the runtime's own types, which WebAssembly checks.
++extern void objc_setAssociatedObject(id _Nonnull object, const void * _Nonnull key,
++                                     id _Nullable value, __swift_uintptr_t policy);
++extern id _Nullable objc_getAssociatedObject(id _Nonnull object, const void * _Nonnull key);
++#else
+ extern void objc_setAssociatedObject(void);
+ extern void objc_getAssociatedObject(void);
++#endif
+ int objc_sync_enter(id _Nonnull object);
+ int objc_sync_exit(id _Nonnull object);
+ 
+diff --git a/stdlib/public/SwiftShims/swift/shims/System.h b/stdlib/public/SwiftShims/swift/shims/System.h
+index 328f81eb..4d04aa5a 100644
+--- a/stdlib/public/SwiftShims/swift/shims/System.h
++++ b/stdlib/public/SwiftShims/swift/shims/System.h
+@@ -224,4 +224,13 @@
+ // reserve low 4KB.
+ #define SWIFT_ABI_WASM32_LEAST_VALID_POINTER 4096
+ 
++// libobjc-wasm: objects are at least 4-byte aligned; the low bit marks native
++// Swift weak references (no Objective-C tagged pointers exist on wasm32).
++#define SWIFT_ABI_WASM32_SWIFT_SPARE_BITS_MASK 0x00000003U
++#define SWIFT_ABI_WASM32_OBJC_WEAK_REFERENCE_MARKER_MASK  \
++  (SWIFT_ABI_DEFAULT_OBJC_RESERVED_BITS_MASK |            \
++   1<<SWIFT_ABI_DEFAULT_OBJC_NUM_RESERVED_LOW_BITS)
++#define SWIFT_ABI_WASM32_OBJC_WEAK_REFERENCE_MARKER_VALUE \
++  (1<<SWIFT_ABI_DEFAULT_OBJC_NUM_RESERVED_LOW_BITS)
++
+ #endif // SWIFT_STDLIB_SHIMS_ABI_SYSTEM_H
+diff --git a/stdlib/public/runtime/Casting.cpp b/stdlib/public/runtime/Casting.cpp
+index 5e639d81..2cc329f6 100644
+--- a/stdlib/public/runtime/Casting.cpp
++++ b/stdlib/public/runtime/Casting.cpp
+@@ -1715,11 +1715,20 @@ bool _swift_isClassOrObjCExistentialType(const Metadata *value,
+ }
+ 
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+-void _swift_setClassMetadata(const HeapMetadata *newClassMetadata,
++#if defined(__wasm__)
++// libobjc-wasm: the stdlib declares this `-> Bool`, and WebAssembly checks return types.
++bool
++#else
++void
++#endif
++_swift_setClassMetadata(const HeapMetadata *newClassMetadata,
+                              HeapObject* onObject,
+                              const Metadata *T) {
+   assert(T == newClassMetadata);
+   onObject->metadata = newClassMetadata;
++#if defined(__wasm__)
++  return true;
++#endif
+ }
+ 
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_INTERNAL
+diff --git a/stdlib/public/runtime/ObjCRuntimeGetImageNameFromClass.mm b/stdlib/public/runtime/ObjCRuntimeGetImageNameFromClass.mm
+index 4503f918..ac6d5dd9 100644
+--- a/stdlib/public/runtime/ObjCRuntimeGetImageNameFromClass.mm
++++ b/stdlib/public/runtime/ObjCRuntimeGetImageNameFromClass.mm
+@@ -20,6 +20,10 @@
+ #include "swift/Runtime/Config.h"
+ 
+ #if SWIFT_OBJC_INTEROP
++#if defined(__wasm__)
++// libobjc-wasm: one static image; no hook needed.
++void swift::setUpObjCRuntimeGetImageNameFromClass() {}
++#else
+ 
+ #include "swift/Runtime/Metadata.h"
+ 
+@@ -381,4 +385,5 @@ void swift::setUpObjCRuntimeGetImageNameFromClass() {
+   }
+ }
+ 
++#endif // !defined(__wasm__)
+ #endif // SWIFT_OBJC_INTEROP
+diff --git a/stdlib/public/runtime/RefCount.cpp b/stdlib/public/runtime/RefCount.cpp
+index c54b3602..f3e4b0c2 100644
+--- a/stdlib/public/runtime/RefCount.cpp
++++ b/stdlib/public/runtime/RefCount.cpp
+@@ -173,7 +173,11 @@ void RefCounts<SideTableRefCountBits>::incrementUnownedSlow(uint32_t n) {
+   swift_abortUnownedRetainOverflow();
+ }
+   
+-SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
++#if !defined(__wasm__)
++SWIFT_CC(swift)
++#endif
++// libobjc-wasm: the C convention its declaration in RuntimeShims.h has.
++SWIFT_RUNTIME_STDLIB_API
+ void _swift_stdlib_immortalize(void *obj) {
+   auto heapObj = reinterpret_cast<HeapObject *>(obj);
+   heapObj->refCounts.setIsImmortal(true);
+diff --git a/stdlib/public/runtime/SwiftObject.mm b/stdlib/public/runtime/SwiftObject.mm
+index 052914ad..f3e91968 100644
+--- a/stdlib/public/runtime/SwiftObject.mm
++++ b/stdlib/public/runtime/SwiftObject.mm
+@@ -480,6 +480,23 @@ STANDARD_OBJC_METHOD_IMPLS_FOR_SWIFT_OBJECTS
+   return NO;
+ }
+ 
++#if defined(__wasm__)
++// libobjc-wasm: WebAssembly type-checks indirect calls; the runtime provides a
++// typed perform (objc/message.h) that selects the call signature from the
++// method's type encoding.
++- (id)performSelector:(SEL)aSelector {
++  return objc_performSelector(self, aSelector, 0, nil, nil);
++}
++
++- (id)performSelector:(SEL)aSelector withObject:(id)object {
++  return objc_performSelector(self, aSelector, 1, object, nil);
++}
++
++- (id)performSelector:(SEL)aSelector withObject:(id)object1
++                                     withObject:(id)object2 {
++  return objc_performSelector(self, aSelector, 2, object1, object2);
++}
++#else
+ - (id)performSelector:(SEL)aSelector {
+   return ((id(*)(id, SEL))objc_msgSend)(self, aSelector);
+ }
+@@ -493,6 +510,7 @@ STANDARD_OBJC_METHOD_IMPLS_FOR_SWIFT_OBJECTS
+   return ((id(*)(id, SEL, id, id))objc_msgSend)(self, aSelector, object1,
+                                                                  object2);
+ }
++#endif
+ 
+ - (id /* NSString */)description {
+   return _getObjectDescription(self);
+diff --git a/stdlib/public/runtime/WeakReference.h b/stdlib/public/runtime/WeakReference.h
+index 5e12072a..8ade559e 100644
+--- a/stdlib/public/runtime/WeakReference.h
++++ b/stdlib/public/runtime/WeakReference.h
+@@ -98,6 +98,9 @@ class WeakReferenceBits {
+ #elif defined(__arm64__) || defined(__aarch64__) || defined(_M_ARM64)
+     NativeMarkerMask  = SWIFT_ABI_ARM64_OBJC_WEAK_REFERENCE_MARKER_MASK,
+     NativeMarkerValue = SWIFT_ABI_ARM64_OBJC_WEAK_REFERENCE_MARKER_VALUE
++#elif defined(__wasm32__)
++    NativeMarkerMask  = SWIFT_ABI_WASM32_OBJC_WEAK_REFERENCE_MARKER_MASK,
++    NativeMarkerValue = SWIFT_ABI_WASM32_OBJC_WEAK_REFERENCE_MARKER_VALUE
+ #else
+     #error unknown architecture
+ #endif
+diff --git a/stdlib/public/stubs/FoundationHelpers.mm b/stdlib/public/stubs/FoundationHelpers.mm
+index 0443eddb..73b738b0 100644
+--- a/stdlib/public/stubs/FoundationHelpers.mm
++++ b/stdlib/public/stubs/FoundationHelpers.mm
+@@ -41,6 +41,13 @@ extern "C" bool _dyld_is_objc_constant(DyldObjCConstantKind kind,
+                                        const void *addr) SWIFT_RUNTIME_WEAK_IMPORT;
+ 
+ static void _initializeBridgingFunctionsImpl(void *ctxt) {
++#if defined(__wasm__)
++  // libobjc-wasm: static linking, no dlsym; CoreFoundation-lite is linked in.
++  _CFStringTypeID = CFStringGetTypeID();
++  _CFGetTypeID = &CFGetTypeID;
++  _CFStringHashNSString = &CFStringHashNSString;
++  _CFStringHashCString = &CFStringHashCString;
++#else
+   auto getStringTypeID =
+     (CFTypeID(*)(void))
+     dlsym(RTLD_DEFAULT, "CFStringGetTypeID");
+@@ -53,6 +60,7 @@ static void _initializeBridgingFunctionsImpl(void *ctxt) {
+   _CFStringHashCString = (CFHashCode(*)(const uint8_t *, CFIndex))dlsym(
+                                                    RTLD_DEFAULT,
+                                                    "CFStringHashCString");
++#endif
+ }
+ 
+ static inline void initializeBridgingFunctions() {
+@@ -121,8 +129,12 @@ _swift_stdlib_NSStringLengthOfBytesInEncodingTrampoline(id _Nonnull obj,
+ 
+ __swift_uint8_t
+ _swift_stdlib_dyld_is_objc_constant_string(const void *addr) {
++#if defined(__wasm__)
++  return 0;   // libobjc-wasm: no dyld
++#else
+   return (SWIFT_RUNTIME_WEAK_CHECK(_dyld_is_objc_constant)
+           && SWIFT_RUNTIME_WEAK_USE(_dyld_is_objc_constant(dyld_objc_string_kind, addr))) ? 1 : 0;
++#endif
+ }
+ 
+ typedef const void * _Nullable (*createIndirectTaggedImplPtr)(id,
+diff --git a/utils/swift_build_support/swift_build_support/products/wasistdlib.py b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
+index b99b56f1..4357faca 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasistdlib.py
++++ b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
+@@ -38,6 +38,9 @@ class WASIStdlib(cmake_product.CMakeProduct):
+         return self.args.build_wasistdlib
+ 
+     def should_test(self, host_target):
++        # libobjc-wasm: the interop build has no test-support modules yet.
++        if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
++            return False
+         return self.args.test_wasistdlib
+ 
+     def build(self, host_target):
+@@ -219,6 +222,19 @@ class WASIStdlib(cmake_product.CMakeProduct):
+ 
+     def add_extra_cmake_options(self):
+         self.cmake_options.define('SWIFT_THREADING_PACKAGE:STRING', 'none')
++        # libobjc-wasm: Objective-C interop, when the runtime's install dir is given.
++        objc_runtime = os.environ.get('SWIFT_OBJC_WASM_RUNTIME')
++        if objc_runtime:
++            self.cmake_options.define('SWIFT_STDLIB_ENABLE_OBJC_INTEROP:BOOL', 'TRUE')
++            self.cmake_options.define('SWIFT_WASI_OBJC_INCLUDE_DIR:PATH',
++                                      os.path.join(objc_runtime, 'include'))
++            self.cmake_options.define('SWIFT_WASI_OBJC_SHIMS_DIR:PATH',
++                                      os.path.join(objc_runtime, 'include', '_stdlib_shims'))
++            self.cmake_options.define('SWIFT_WASI_OBJC_LIB:FILEPATH',
++                                      os.path.join(objc_runtime, 'lib', 'libobjc.a'))
++            # The private test-support modules import Foundation under _runtime(_ObjC).
++            self.cmake_options.define('SWIFT_STDLIB_BUILD_PRIVATE:BOOL', 'FALSE')
++            self.cmake_options.define('SWIFT_INCLUDE_TESTS:BOOL', 'FALSE')
+ 
+     def test(self, host_target):
+         self._test(host_target, 'wasm32-wasip1')
+diff --git a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+index 316b3e55..3891e643 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
++++ b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+@@ -58,6 +58,16 @@ class WASISwiftSDK(product.Product):
+                        swift_resource_dir] + extra_swift_flags
+         c_flags = ['-resource-dir', clang_resource_dir]
+         cxx_flags = c_flags + ['-fno-exceptions']
++        # libobjc-wasm: everything built against the interop stdlib must also
++        # compile with Objective-C interop on.
++        objc_runtime = os.environ.get('SWIFT_OBJC_WASM_RUNTIME')
++        if objc_runtime:
++            objc_include = os.path.join(objc_runtime, 'include')
++            swift_flags += ['-Xfrontend', '-enable-objc-interop',
++                            '-Xfrontend', '-disable-objc-attr-requires-foundation-module',
++                            '-I', objc_include, '-Xcc', '-I' + objc_include]
++            c_flags += ['-fobjc-runtime=ios-7.0', '-I' + objc_include]
++            cxx_flags += ['-fobjc-runtime=ios-7.0', '-I' + objc_include]
+         if has_pthread:
+             clang_flags = ['-mthread-model', 'posix', '-pthread']
+             c_flags.extend(clang_flags)
+@@ -167,6 +177,14 @@ class WASISwiftSDK(product.Product):
+         foundation.cmake_options.define('CMAKE_PREFIX_PATH', wasi_sysroot)
+         foundation.cmake_options.define('CMAKE_LIBRARY_ARCHITECTURE', clang_multiarch_triple)
+ 
++        if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
++            # libobjc-wasm: swift-foundation's modules only (no corelibs Foundation).
++            foundation.build_with_cmake(
++                ['FoundationEssentials', 'FoundationInternationalization', '_FoundationCollections'],
++                self.args.build_variant, [],
++                prefer_native_toolchain=not self.args.build_runtime_with_host_compiler,
++                ignore_extra_cmake_options=True)
++            return
+         foundation.build_with_cmake([], self.args.build_variant, [],
+                                     prefer_native_toolchain=not self.args.build_runtime_with_host_compiler,
+                                     ignore_extra_cmake_options=True)
+@@ -247,6 +265,9 @@ class WASISwiftSDK(product.Product):
+ 
+         self._build_libxml2(swift_host_triple, clang_multiarch_triple, has_pthread, wasi_sysroot)
+         self._build_foundation(swift_host_triple, clang_multiarch_triple, has_pthread, wasi_sysroot)
++        if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
++            # libobjc-wasm: no XCTest or Swift Testing in the interop SDK.
++            return dest_dir
+         # Build swift-testing
+         self._build_swift_testing(swift_host_triple, has_pthread, wasi_sysroot)
+         self._build_xctest(swift_host_triple, has_pthread, wasi_sysroot)
+@@ -282,6 +303,9 @@ class WASISwiftSDK(product.Product):
+                 llvm_runtime_libs_build_path, wasi_sysroot, wasi_resource_dir)
+             if build_sdk:
+                 target_packages.append((swift_host_triple, wasi_sysroot, package_path))
++            if os.environ.get('SWIFT_OBJC_WASM_RUNTIME'):
++                # libobjc-wasm: wasip1 only; sdk/assemble-artifactbundle.sh builds the bundle.
++                return
+ 
+ 
+         if self.args.build_swift and self.args.build_swiftpm and self.args.install_swiftpm:
