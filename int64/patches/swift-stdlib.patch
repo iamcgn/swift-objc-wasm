@@ -596,7 +596,7 @@ index 8662e27c..f81e5722 100644
      object: unsafe rawTarget.assumingMemoryBound(to: Int64.self),
      operand: Int64(operand))
 diff --git a/stdlib/public/core/Builtin.swift b/stdlib/public/core/Builtin.swift
-index 006205a8..bad3b417 100644
+index 006205a8..b1024f8b 100644
 --- a/stdlib/public/core/Builtin.swift
 +++ b/stdlib/public/core/Builtin.swift
 @@ -136,7 +136,7 @@ internal func _reinterpretCastToAnyObject<T>(_ x: T) -> AnyObject {
@@ -617,6 +617,15 @@ index 006205a8..bad3b417 100644
  }
  
  @usableFromInline @_transparent
+@@ -337,7 +337,7 @@ public func _getUnsafePointerToStoredProperties(_ x: AnyObject)
+ @inlinable
+ @inline(__always)
+ internal func _minAllocationAlignment() -> Int {
+-  return _swift_MinAllocationAlignment
++  return Int(_swift_MinAllocationAlignment)
+ }
+ 
+ //===----------------------------------------------------------------------===//
 @@ -496,7 +496,8 @@ internal func _nonPointerBits(_ x: Builtin.BridgeObject) -> UInt {
  @inlinable
  @inline(__always)
