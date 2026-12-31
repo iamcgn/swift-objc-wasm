@@ -96,19 +96,6 @@ index a24fb03f..d616f415 100644
  
  }
  
-diff --git a/stdlib/public/CMakeLists.txt b/stdlib/public/CMakeLists.txt
-index 689a30c7..0c313233 100644
---- a/stdlib/public/CMakeLists.txt
-+++ b/stdlib/public/CMakeLists.txt
-@@ -75,7 +75,7 @@ endif()
- 
- add_subdirectory(SwiftShims/swift/shims)
- add_subdirectory(CommandLineSupport)
--if(SWIFT_ENABLE_EXPERIMENTAL_CXX_INTEROP)
-+if(SWIFT_ENABLE_EXPERIMENTAL_CXX_INTEROP AND (SWIFT_BUILD_DYNAMIC_STDLIB OR SWIFT_BUILD_STATIC_STDLIB))
-   add_subdirectory(Cxx)
- else()
-   # SwiftCompilerSources rely on C++ interop, specifically on being able to
 diff --git a/stdlib/public/CommandLineSupport/CommandLine.cpp b/stdlib/public/CommandLineSupport/CommandLine.cpp
 index 4056e7e7..bf674460 100644
 --- a/stdlib/public/CommandLineSupport/CommandLine.cpp
@@ -242,6 +229,21 @@ index d7568f6b..7fc0a3cf 100644
          return continuationBits
  
        case .finished:
+diff --git a/stdlib/public/Cxx/libstdcxx/CMakeLists.txt b/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
+index 24679f35..f64a27cf 100644
+--- a/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
++++ b/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
+@@ -3,6 +3,10 @@ foreach(sdk ${SWIFT_SDKS})
+   if(NOT sdk IN_LIST SWIFT_LIBSTDCXX_PLATFORMS)
+     continue()
+   endif()
++  # A compiler built without a standard library still imports libstdc++ itself.
++  if(NOT TARGET swift-stdlib-${SWIFT_SDK_${sdk}_LIB_SUBDIR})
++    add_custom_target(swift-stdlib-${SWIFT_SDK_${sdk}_LIB_SUBDIR})
++  endif()
+ 
+   set(module_dir "${SWIFTLIB_DIR}/${SWIFT_SDK_${sdk}_LIB_SUBDIR}")
+   set(module_dir_static "${SWIFTSTATICLIB_DIR}/${SWIFT_SDK_${sdk}_LIB_SUBDIR}")
 diff --git a/stdlib/public/Platform/Platform.swift b/stdlib/public/Platform/Platform.swift
 index 8c35ca3c..e7f88e81 100644
 --- a/stdlib/public/Platform/Platform.swift
