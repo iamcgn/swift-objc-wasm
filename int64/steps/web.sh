@@ -3,7 +3,7 @@
 command -v brotli >/dev/null || apt-get install -y -qq --no-install-recommends brotli binaryen
 git config --global --unset-all http.https://github.com/.extraheader || true   # the packages are public
 W=/w/web; mkdir -p $W; cd $W
-[ -d swiftui-web ] || git clone -q --depth 1 ${WEB_BRANCH:+-b $WEB_BRANCH} https://github.com/iamcgn/swiftui-web
+[ -d swiftui-web ] && { git -C swiftui-web fetch -q --depth 1 origin claude/int64; git -C swiftui-web reset -q --hard FETCH_HEAD; } || git clone -q --depth 1 -b ${WEB_BRANCH:-claude/int64} https://github.com/iamcgn/swiftui-web
 [ -d easycrypto/app ] || { mkdir -p easycrypto; git clone -q https://github.com/mehrankmlf/EasyCrypto easycrypto/app; git -C easycrypto/app checkout -q befca355402723af02d7ba250edc37c85b3dcf72; ln -s ../swiftui-web easycrypto/web; }
 cp "$HERE/easycrypto/Package.swift" easycrypto/
 size() { for f in "$1"/*.wasm; do echo "$2: raw $(stat -c%s $f) brotli $(brotli -q 11 -c $f | wc -c)"; done; }
