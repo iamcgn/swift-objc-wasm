@@ -1,6 +1,7 @@
 # Take small jobs while the tree is warm: whenever int64/loop.env on this branch names a new ID,
 # bring the scripts and patches up to date, run its STEPS, and push the logs to claude/int64-logs
 # (a job's own log can only be read once the whole job has ended).
+set +e +o pipefail   # a failed job is a result, not the end of the loop
 R=https://github.com/${GITHUB_REPOSITORY}.git; C=/w/ctl
 rm -rf $C /w/logrepo; git clone -q --depth 1 -b "$GITHUB_REF_NAME" $R $C
 mkdir -p /w/logrepo; cd /w/logrepo; git init -q; git remote add o $R
