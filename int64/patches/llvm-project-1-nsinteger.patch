@@ -1,0 +1,37 @@
+diff --git a/clang/lib/AST/ASTContext.cpp b/clang/lib/AST/ASTContext.cpp
+index 79353ba..df373fd 100644
+--- a/clang/lib/AST/ASTContext.cpp
++++ b/clang/lib/AST/ASTContext.cpp
+@@ -9278,9 +9278,22 @@ bool ASTContext::getByrefLifetime(QualType Ty,
+   return true;
+ }
+ 
++/// The type of a typedef the translation unit declares at its top level.
++static CanQualType getTopLevelTypedef(const ASTContext &Ctx, StringRef Name) {
++  for (NamedDecl *D :
++       Ctx.getTranslationUnitDecl()->lookup(&Ctx.Idents.get(Name)))
++    if (auto *TD = dyn_cast<TypedefNameDecl>(D))
++      return Ctx.getCanonicalType(TD->getUnderlyingType());
++  return CanQualType();
++}
++
+ CanQualType ASTContext::getNSUIntegerType() const {
+   assert(Target && "Expected target to be initialized");
+   const llvm::Triple &T = Target->getTriple();
++  // WebAssembly: 64 bits wide where Swift's Int is, as the headers declare it.
++  if (T.isWasm())
++    if (CanQualType Declared = getTopLevelTypedef(*this, "NSUInteger"); !Declared.isNull())
++      return Declared;
+   // Windows is LLP64 rather than LP64
+   if (T.isOSWindows() && T.isArch64Bit())
+     return UnsignedLongLongTy;
+@@ -9290,6 +9303,9 @@ CanQualType ASTContext::getNSUIntegerType() const {
+ CanQualType ASTContext::getNSIntegerType() const {
+   assert(Target && "Expected target to be initialized");
+   const llvm::Triple &T = Target->getTriple();
++  if (T.isWasm())
++    if (CanQualType Declared = getTopLevelTypedef(*this, "NSInteger"); !Declared.isNull())
++      return Declared;
+   // Windows is LLP64 rather than LP64
+   if (T.isOSWindows() && T.isArch64Bit())
+     return LongLongTy;

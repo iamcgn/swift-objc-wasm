@@ -9,9 +9,15 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#if defined(SWIFT_WIDE_INT)   /* Swift's Int is 64 bits wide, and these follow it. */
+typedef unsigned long long CFTypeID;
+typedef unsigned long long CFHashCode;
+typedef long long CFIndex;
+#else
 typedef unsigned long CFTypeID;
 typedef unsigned long CFHashCode;
 typedef long CFIndex;
+#endif
 typedef const void *CFTypeRef;
 
 #define kCFStringTypeID 7
@@ -23,7 +29,7 @@ CFTypeID CFGetTypeID(CFTypeRef obj) {
     SEL sel = sel_registerName("_cfTypeID");
     id o = (id)obj;
     if (!class_respondsToSelector(object_getClass(o), sel)) return 1;
-    return ((unsigned long (*)(id, SEL))objc_msgLookup(o, sel))(o, sel);
+    return ((CFTypeID (*)(id, SEL))objc_msgLookup(o, sel))(o, sel);
 }
 
 CFHashCode CFStringHashCString(const uint8_t *bytes, CFIndex len) {
@@ -35,7 +41,7 @@ CFHashCode CFStringHashCString(const uint8_t *bytes, CFIndex len) {
 CFHashCode CFStringHashNSString(id str) {
     if (!str) return 0;
     SEL sel = sel_registerName("hash");
-    return ((unsigned long (*)(id, SEL))objc_msgLookup(str, sel))(str, sel);
+    return ((CFHashCode (*)(id, SEL))objc_msgLookup(str, sel))(str, sel);
 }
 
 /* malloc zones do not exist on WASI; one dummy zone stands in. */
