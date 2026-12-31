@@ -1,4 +1,4 @@
-set -u; cd "$(dirname "$0")"; W=/tmp/w; mkdir -p $W
+set -u; cd "$(dirname "$0")"; HERE_PROBE=$PWD; W=/tmp/w; mkdir -p $W
 echo "== a whole Swift program for wasm64"
 echo 'print(Int.max, 419320825566 as Int)' > $W/hi.swift
 for t in wasm64-unknown-wasip1 wasm64-unknown-none-wasm; do echo "-- $t"; swiftc -target $t -c $W/hi.swift -o $W/hi.o 2>&1 | head -6; done
@@ -9,3 +9,6 @@ for a in 32 64; do
   wasm-ld $( [ $a = 64 ] && echo -mwasm64 ) --no-entry --export=bench --gc-sections -z stack-size=1048576 $W/b$a.o $W/rt$a.o -o $W/embedded$a.wasm 2>&1 | head
 done
 ls -l $W/*.wasm; cd $W; node ${OLDPWD}/run.mjs embedded32.wasm embedded64.wasm
+echo "== in browsers"; mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright >/dev/null 2>&1
+npx playwright install --with-deps chromium firefox webkit > pw.log 2>&1 || tail -3 pw.log
+node "$HERE_PROBE/browsers.mjs" /tmp/pw $W/embedded32.wasm $W/embedded64.wasm
