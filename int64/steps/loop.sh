@@ -15,7 +15,10 @@ while [ $(left) -gt 1500 ]; do
   rm -rf /w/logrepo/*; echo "running $id: $steps" > /w/logrepo/STATUS; put
   for s in $steps; do
     t=$(date +%s)
+    # A long step shows how far it is every minute and a half.
+    ( while sleep 90; do tail -n 150 /w/logs/$s.log | cut -c1-600 > /w/logrepo/$s.log; put; done ) & watch=$!
     ( set -eo pipefail; HERE=$C/int64; source "$HERE/steps/$s.sh" ) > /w/logs/$s.log 2>&1; r=$?
+    kill $watch 2>/dev/null; wait $watch 2>/dev/null
     echo "$s: $r ($(( $(date +%s) - t ))s, $(left)s left)" >> /w/logrepo/STATUS
     grep -E 'error:|FAILED:|undefined symbol|signature mismatch' /w/logs/$s.log | sort -u | head -3000 | cut -c1-600 > /w/logrepo/$s.errors
     tail -n 3000 /w/logs/$s.log | cut -c1-600 | tail -c 900000 > /w/logrepo/$s.log
