@@ -1,4 +1,5 @@
 # Counter and EasyCrypto from swiftui-web, built with the 64-bit Int SDK; Counter also with the
+command -v npm >/dev/null || apt-get install -y -qq --no-install-recommends npm >/dev/null 2>&1 || true
 # ordinary library and this compiler. Bundles stay in /w/web; sizes, texts and pictures are logged.
 command -v brotli >/dev/null || apt-get install -y -qq --no-install-recommends brotli binaryen
 export GIT_CONFIG_GLOBAL=/w/anonymous.gitconfig; touch $GIT_CONFIG_GLOBAL   # the packages are public; the loop keeps the job token

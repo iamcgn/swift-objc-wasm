@@ -1,4 +1,5 @@
 # The built pages in Chromium (and Firefox and WebKit, where Playwright has them).
+command -v npm >/dev/null || apt-get install -y -qq --no-install-recommends npm >/dev/null 2>&1 || true
 cd /w/web/swiftui-web/Playwright; [ -d node_modules/playwright ] || { npm install --no-audit --no-fund >/dev/null; npx playwright install --with-deps chromium > /w/logs/pw.txt 2>&1 || tail -5 /w/logs/pw.txt; }
 pkill -f "http.server 8790" || true; python3 -m http.server 8790 --bind 127.0.0.1 --directory /w/web >/dev/null 2>&1 & sleep 1
 mkdir -p /w/web/pages; rc=0

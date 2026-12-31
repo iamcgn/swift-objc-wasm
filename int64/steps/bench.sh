@@ -1,4 +1,5 @@
 # The same Swift program with the full library: the released 32-bit SDK, and the 64-bit Int one.
+command -v npm >/dev/null || apt-get install -y -qq --no-install-recommends npm >/dev/null 2>&1 || true
 source "$HERE/common.sh"
 W=/w/bench; mkdir -p $W; STOCK=$(find / -maxdepth 11 -type d -path "*RELEASE_wasm.artifactbundle/*/wasm32-unknown-wasip1" -not -path "/proc/*" 2>/dev/null | head -1 || true)
 LIB64=${STOCK//RELEASE_wasm/RELEASE_wasm-int64}/swift.xctoolchain/usr/lib/swift_static; ls -d $LIB64
