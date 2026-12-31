@@ -6,7 +6,7 @@ rm -rf $C /w/logrepo; git clone -q --depth 1 -b "$GITHUB_REF_NAME" $R $C
 mkdir -p /w/logrepo; cd /w/logrepo; git init -q; git remote add o $R
 last=
 put() { cd /w/logrepo; git add -A; git commit -q -m "logs" || return 0
-  git push -q -f o "$(git commit-tree HEAD^{tree} -m logs):refs/heads/claude/int64-logs" || true; }
+  git push -q -f o "$(git commit-tree HEAD^{tree} -m logs):refs/heads/$GITHUB_REF_NAME-logs" || true; }
 while [ $(left) -gt 1500 ]; do
   cd $C; git fetch -q --depth 1 origin "$GITHUB_REF_NAME" && git reset -q --hard FETCH_HEAD || { sleep 20; continue; }
   id=$(sed -n 's/^ID=//p' int64/loop.env); steps=$(sed -n 's/^STEPS=//p' int64/loop.env | tr -d '"')
