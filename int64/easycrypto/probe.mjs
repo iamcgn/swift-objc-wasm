@@ -1,0 +1,32 @@
+// EasyCrypto in headless Chromium with CoinGecko's answers served from here (its real shapes and
+// sizes): the list shows its coins, and a coin's page shows its market cap.
+//   node probe.mjs <swiftui-web/Playwright> <url> <out folder>
+import { createRequire } from 'node:module'; import { join } from 'node:path'; import fs from 'node:fs';
+const [tools, url, out] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
+const { chromium } = createRequire(join(tools, 'package.json'))('playwright');
+const coin = (id, symbol, name, price, cap, rank, supply) => ({ id, symbol, name, image: `https://coin-images.coingecko.com/${id}.png`,
+  current_price: price, market_cap: cap, market_cap_rank: rank, fully_diluted_valuation: cap, total_volume: Math.round(cap / 40),
+  high_24h: price * 1.02, low_24h: price * 0.98, price_change_24h: price * 0.01, price_change_percentage_24h: 1.04,
+  market_cap_change_24h: cap * 0.01, market_cap_change_percentage_24h: 1.1, circulating_supply: supply, total_supply: supply, max_supply: null,
+  ath: price * 1.5, last_updated: '2026-12-31T06:00:00.000Z' });
+const coins = [coin('bitcoin', 'btc', 'Bitcoin', 98765.43, 1971234567890, 1, 19950000), coin('ethereum', 'eth', 'Ethereum', 3456.7, 419320825566, 2, 120700000),
+  coin('tether', 'usdt', 'Tether', 1, 187654321098, 3, 187654321098), coin('dogecoin', 'doge', 'Dogecoin', 0.31, 47123456789, 4, 152000000000)];
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
+const problems = [], asked = [];
+page.on('pageerror', e => problems.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 9).join(' <- ')));
+page.on('console', m => { if (m.type() === 'error') problems.push('console: ' + m.text().slice(0, 300)); else console.log('page:', m.text().slice(0, 200)); });
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+await page.route('**/api.coingecko.com/**', r => { asked.push(r.request().url());
+  return r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify(/page=1(&|$)/.test(r.request().url()) ? coins : []) }); });
+await page.route('**/*.coingecko.com/*.png', r => r.fulfill({ headers: cors, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="orange"/></svg>' }));
+const texts = () => page.evaluate(() => (window.__swiftuiwebDebug?.displayList() ?? []).filter(c => c.startsWith('drawText')).map(c => { const m = c.match(/^drawText\("([^"]*)".*? at ([-\d.]+),([-\d.]+)/); return m ? [m[1], +m[2], +m[3]] : [c, 0, 0]; }));
+const wait = async f => { let t = []; for (let i = 0; i < 80 && !f(t); i++) { await page.waitForTimeout(250); t = await texts().catch(() => []); } return t; };
+const t0 = Date.now(); await page.goto(url);
+const list = await wait(t => t.some(x => /Bitcoin|BTC/i.test(x[0]))); console.log('list after', Date.now() - t0, 'ms:', JSON.stringify(list.map(x => x[0])));
+await page.screenshot({ path: join(out, 'list.png') });
+const row = list.find(x => /Ethereum/i.test(x[0])) ?? list.find(x => /ETH/i.test(x[0]));
+let detail = []; if (row) { await page.touchscreen.tap(row[1] + 10, row[2]); await page.waitForTimeout(1500); detail = await texts(); }
+console.log('detail:', JSON.stringify(detail.map(x => x[0]))); await page.screenshot({ path: join(out, 'detail.png') });
+console.log('asked:', asked.join(' ')); console.log('problems:', JSON.stringify(problems, null, 1)); await browser.close();
+process.exitCode = row && !problems.some(p => p.startsWith('pageerror')) ? 0 : 1;
