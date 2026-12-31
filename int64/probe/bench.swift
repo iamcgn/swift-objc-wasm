@@ -7,7 +7,7 @@ struct P { var x: Int; var y: Int; var w: Double }
 @inline(never) func sort(_ n: Int) -> Int { var s: UInt32 = 1; var a = [Int](); a.reserveCapacity(n)
   for _ in 0..<n { s = s &* 1664525 &+ 1013904223; a.append(Int(s >> 2)) }; a.sort(); return a[n / 2] }
 @inline(never) func dict(_ n: Int) -> Int { var d = [Int: Int](); for i in 0..<n { d[i &* 31] = i }
-  var t = 0; for i in 0..<n { t += d[i &* 31] ?? 0 }; return t & 0xffff }
+  var t = 0; for i in 0..<n { t = t &+ (d[i &* 31] ?? 0) }; return t & 0xffff }
 @inline(never) func bytes(_ n: Int) -> Int { let a = [UInt8](repeating: 65, count: n); var t = 0
   for _ in 0..<50 { for b in a where b != 10 { t += 1 } }; return t }
 @inline(never) func structs(_ n: Int) -> Int { var a = [P](); for i in 0..<n { a.append(P(x: i, y: n - i, w: 1)) }
