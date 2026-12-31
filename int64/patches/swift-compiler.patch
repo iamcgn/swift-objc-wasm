@@ -88,7 +88,7 @@ index af14190b..60469154 100644
    // is implicitly position independent.
    if (!triple.isOSWindows())
 diff --git a/lib/ClangImporter/ImportType.cpp b/lib/ClangImporter/ImportType.cpp
-index d48bebae..b5701b6a 100644
+index d48bebae..381d30b8 100644
 --- a/lib/ClangImporter/ImportType.cpp
 +++ b/lib/ClangImporter/ImportType.cpp
 @@ -216,6 +216,11 @@ namespace {
@@ -156,7 +156,19 @@ index d48bebae..b5701b6a 100644
          // Any other interesting mapped types should be hinted here.
          return { mappedType, hint };
        }
-@@ -1689,6 +1710,14 @@ static ImportedType adjustTypeForConcreteImport(
+@@ -1040,6 +1061,11 @@ namespace {
+       if (decl->isUnavailable())
+         return underlyingResult;
+ 
++      // A typedef of its own of a pointer-sized integer is the same type
++      // everywhere: values of it are passed around in Swift by its name.
++      if (underlyingResult.Hint == ImportHint::WideWord)
++        return { mappedType, ImportHint::None };
++
+       return { mappedType, underlyingResult.Hint };
+     }
+ 
+@@ -1689,6 +1715,14 @@ static ImportedType adjustTypeForConcreteImport(
        importedType = impl.SwiftContext.getBoolType();
      break;
  

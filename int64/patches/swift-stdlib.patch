@@ -705,7 +705,7 @@ index 006205a8..b1024f8b 100644
  @inlinable
  @inline(__always)
 diff --git a/stdlib/public/core/CTypes.swift b/stdlib/public/core/CTypes.swift
-index 6a7978cf..fbaa4a72 100644
+index 6a7978cf..484e4c18 100644
 --- a/stdlib/public/core/CTypes.swift
 +++ b/stdlib/public/core/CTypes.swift
 @@ -18,6 +18,17 @@
@@ -744,7 +744,7 @@ index 6a7978cf..fbaa4a72 100644
  public typealias CLong = Int32
  #else
  public typealias CLong = Int
-@@ -396,3 +407,19 @@ internal func _memmove(
+@@ -396,3 +407,60 @@ internal func _memmove(
      dest, src, size,
      /*volatile:*/ false._value)
  }
@@ -764,6 +764,47 @@ index 6a7978cf..fbaa4a72 100644
 +    return _builtinWordValue
 +  }
 +}
++
++#if hasFeature(WideInt)
++// C's pointer-sized integers (`uintptr_t`, `size_t` and typedefs of them) are
++// `UInt32` and `Int32` here, not `UInt` and `Int`.  They convert to and from
++// pointers as those do, so code that names them by their C type keeps working.
++extension UInt32 {
++  /// Creates a new value with the bit pattern of the given pointer.
++  @safe
++  @_alwaysEmitIntoClient
++  @_transparent
++  public init<P: _Pointer>(bitPattern pointer: P?) {
++    self.init(truncatingIfNeeded: UInt(bitPattern: pointer))
++  }
++
++  /// Creates an integer that captures the full value of the given object
++  /// identifier.
++  @_alwaysEmitIntoClient
++  @_transparent
++  public init(bitPattern objectID: ObjectIdentifier) {
++    self.init(truncatingIfNeeded: UInt(bitPattern: objectID))
++  }
++}
++
++extension Int32 {
++  /// Creates a new value with the bit pattern of the given pointer.
++  @safe
++  @_alwaysEmitIntoClient
++  @_transparent
++  public init<P: _Pointer>(bitPattern pointer: P?) {
++    self.init(truncatingIfNeeded: Int(bitPattern: pointer))
++  }
++
++  /// Creates an integer that captures the full value of the given object
++  /// identifier.
++  @_alwaysEmitIntoClient
++  @_transparent
++  public init(bitPattern objectID: ObjectIdentifier) {
++    self.init(truncatingIfNeeded: Int(bitPattern: objectID))
++  }
++}
++#endif
 diff --git a/stdlib/public/core/ContiguousArrayBuffer.swift b/stdlib/public/core/ContiguousArrayBuffer.swift
 index 433c5a6e..72753cb7 100644
 --- a/stdlib/public/core/ContiguousArrayBuffer.swift
