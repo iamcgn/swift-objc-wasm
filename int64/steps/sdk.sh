@@ -5,7 +5,7 @@ V=swift-6.4.4-RELEASE
 sdks() { dirname "$(find / -maxdepth 9 -type d -name "${V}_wasm.artifactbundle" -not -path "/proc/*" 2>/dev/null | head -1)"; }
 D=$(sdks)
 if [ ! -d "$D/${V}_wasm.artifactbundle" ]; then
-  swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/$V/${V}_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
+  for i in 1 2 3; do swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/$V/${V}_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734 && break; done   # it sometimes crashes
   D=$(sdks)
 fi
 ls -d $D/*; STOCK=$D/${V}_wasm.artifactbundle/${V}_wasm/wasm32-unknown-wasip1
