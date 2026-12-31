@@ -32,7 +32,7 @@ func integers() {
   line("overflow", (Int.max.addingReportingOverflow(1), cap.multipliedReportingOverflow(by: cap), Int.min.subtractingReportingOverflow(1)))
   line("full", (cap.multipliedFullWidth(by: cap), UInt.max.multipliedFullWidth(by: 3), Int(5).dividingFullWidth((1, 7))))
   line("bits", (cap.leadingZeroBitCount, cap.trailingZeroBitCount, cap.nonzeroBitCount, cap.byteSwapped, UInt(cap).words.map { $0 }))
-  line("convert", (Int32(truncatingIfNeeded: cap), Int32(exactly: cap) as Any, Double(cap), Float(cap), Int(4.0e12), Int(exactly: 1e300 as Double) as Any, UInt(bitPattern: -1), Int(bitPattern: UInt.max)))
+  line("convert", (Int32(truncatingIfNeeded: cap), Int32(exactly: cap) as Any, Double(cap), Float(cap), Int(4.0e12), Int(exactly: Double("1e300")!) as Any, UInt(bitPattern: -1), Int(bitPattern: UInt.max)))
   line("parse", (Int("419320825566") as Any, Int("9223372036854775808") as Any, Int("-ff", radix: 16) as Any, UInt("18446744073709551615") as Any))
   line("format", (String(cap, radix: 16), String(cap, radix: 36, uppercase: true), "\(Int.min)", String(UInt.max, radix: 2)))
   line("i128", (Int128(cap) * Int128(cap), UInt128(UInt.max) << 40, Int(truncatingIfNeeded: Int128.max)))
@@ -100,7 +100,7 @@ func memory() {
   let a = Atomic(cap); a.wrappingAdd(1, ordering: .relaxed); let ab = Atomic(false); ab.store(true, ordering: .relaxed); line("atomic", (a.load(ordering: .relaxed), ab.load(ordering: .relaxed), a.compareExchange(expected: 1, desired: 2, ordering: .relaxed).exchanged))
   let mu = Mutex(cap); line("mutex", mu.withLock { $0 += 1; return $0 })
   var qs: [Int32] = [5, 3, 9, 1]; qsort(&qs, 4, 4) { a, b in a!.load(as: Int32.self) - b!.load(as: Int32.self) }; line("qsort", qs)
-  var ts = timespec(); clock_gettime(CLOCK_REALTIME, &ts); let ms = Int(ts.tv_sec) * 1000 + Int(ts.tv_nsec) / 1_000_000; line("milliseconds now", ms > 1_700_000_000_000)
+  let ms = Int(time(nil)) * 1000; line("milliseconds now", ms > 1_700_000_000_000)
 }
 extension Array { var withUnsafeTemporary: Int { withUnsafeTemporaryAllocation(of: Int.self, capacity: count) { b in for i in b.indices { b[i] = i * 5_000_000_000 }; return b.reduce(0, +) } } }
 
