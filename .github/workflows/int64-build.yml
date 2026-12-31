@@ -32,12 +32,12 @@ jobs:
         run: |
           rm -rf /host/android/* /host/dotnet/* /host/ghc/* /host/toolcache/CodeQL /host/toolcache/go /host/toolcache/PyPy
           df -h / /host/mnt; nproc; free -g; cat /etc/os-release | head -3; swift --version
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends ninja-build python3 python3-dev python3-setuptools git zstd rsync ccache \
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends ninja-build cmake python3 python3-dev python3-setuptools git zstd rsync ccache \
             libncurses5-dev libedit-dev uuid-dev libxml2-dev libsqlite3-dev swig pkg-config file patchelf libstdc++-13-dev curl nodejs jq || \
-          apt-get install -y -qq --no-install-recommends ninja-build python3 python3-dev python3-setuptools git zstd rsync ccache libncurses-dev libedit-dev uuid-dev libxml2-dev libsqlite3-dev pkg-config file curl nodejs jq
+          apt-get install -y -qq --no-install-recommends ninja-build cmake python3 python3-dev python3-setuptools git zstd rsync ccache libncurses-dev libedit-dev uuid-dev libxml2-dev libsqlite3-dev pkg-config file curl nodejs jq
       - name: What to do
         id: req
-        run: grep -v '^#' int64/request.env | tee -a "$GITHUB_OUTPUT" "$GITHUB_ENV"
+        run: grep -v "^#" int64/request.env | tr -d "\"" | tee -a "$GITHUB_OUTPUT" "$GITHUB_ENV"
       - name: The tree of an earlier run
         if: ${{ steps.req.outputs.BASE_RUN != '' }}
         uses: actions/download-artifact@v4

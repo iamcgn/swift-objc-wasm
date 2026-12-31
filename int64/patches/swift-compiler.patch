@@ -1,0 +1,348 @@
+diff --git a/include/swift/Basic/Features.def b/include/swift/Basic/Features.def
+index 94780f95..72ebe90f 100644
+--- a/include/swift/Basic/Features.def
++++ b/include/swift/Basic/Features.def
+@@ -627,6 +627,12 @@ EXPERIMENTAL_FEATURE(UnderscoreOwned, true)
+ /// Allow access to the Iterable protocols/types outside the stdlib.
+ LANGUAGE_FEATURE(BorrowingSequence, 516, "Iterable protocol")
+ 
++/// Int and UInt are 64 bits wide on a target whose pointers are 32 bits (wasm32). The standard
++/// library the program builds against has to be built with it too. C's pointer-sized integers
++/// (size_t, ptrdiff_t, intptr_t) stay 32 bits: a parameter or result of one is an Int, converted
++/// at the call, and anywhere it is stored it is an Int32 or UInt32.
++EXPERIMENTAL_FEATURE(WideInt, true)
++
+ /// Turns some source breaking access control warnings into errors.
+ EXPERIMENTAL_FEATURE(StrictAccessControl, true)
+ 
+diff --git a/lib/AST/ClangTypeConverter.cpp b/lib/AST/ClangTypeConverter.cpp
+index 49d28821..c23ef5f0 100644
+--- a/lib/AST/ClangTypeConverter.cpp
++++ b/lib/AST/ClangTypeConverter.cpp
+@@ -425,6 +425,15 @@ ClangTypeConverter::reverseBuiltinTypeMapping(StructType *type) {
+       auto clangIntPtrType = ctx.getCanonicalType(ctx.getIntPtrType());
+       Cache.insert({swiftIntType, clangIntPtrType});
+     }
++    // With 64-bit Int on a 32-bit target no C type is imported as an Int or
++    // UInt either (CLong is Int32): they are C's long long.
++    if (Context.LangOpts.hasFeature(Feature::WideInt)) {
++      if (auto swiftIntType = getNamedSwiftType(stdlib, "Int"))
++        Cache.insert({swiftIntType->getCanonicalType(), ctx.LongLongTy});
++      if (auto swiftUIntType = getNamedSwiftType(stdlib, "UInt"))
++        Cache.insert({swiftUIntType->getCanonicalType(),
++                      ctx.UnsignedLongLongTy});
++    }
+     StdlibTypesAreCached = true;
+   }
+ 
+diff --git a/lib/AST/FeatureSet.cpp b/lib/AST/FeatureSet.cpp
+index 39a84404..de274900 100644
+--- a/lib/AST/FeatureSet.cpp
++++ b/lib/AST/FeatureSet.cpp
+@@ -621,6 +621,8 @@ static bool usesFeatureBorrowAndMutateAccessors(Decl *decl) {
+   }
+ }
+ 
++UNINTERESTING_FEATURE(WideInt)
++
+ static bool usesFeatureInlineAlways(Decl *decl) {
+   if (auto *inlineAttr = decl->getAttrs().getAttribute<InlineAttr>()) {
+     return inlineAttr->getKind() == InlineKind::Always;
+diff --git a/lib/Basic/LangOptions.cpp b/lib/Basic/LangOptions.cpp
+index ac7f9bdb..e3a52b6d 100644
+--- a/lib/Basic/LangOptions.cpp
++++ b/lib/Basic/LangOptions.cpp
+@@ -102,6 +102,7 @@ static const SupportedConditionalValue SupportedConditionalCompilationArches[] =
+   "powerpc64le",
+   "s390x",
+   "wasm32",
++  "wasm64",
+   "riscv32",
+   "riscv64",
+   "avr"
+@@ -630,6 +631,9 @@ std::pair<bool, bool> LangOptions::setTarget(llvm::Triple triple) {
+   case llvm::Triple::ArchType::wasm32:
+     addPlatformConditionValue(PlatformConditionKind::Arch, "wasm32");
+     break;
++  case llvm::Triple::ArchType::wasm64:
++    addPlatformConditionValue(PlatformConditionKind::Arch, "wasm64");
++    break;
+   case llvm::Triple::ArchType::riscv32:
+     addPlatformConditionValue(PlatformConditionKind::Arch, "riscv32");
+     break;
+diff --git a/lib/ClangImporter/ImportType.cpp b/lib/ClangImporter/ImportType.cpp
+index d48bebae..b5701b6a 100644
+--- a/lib/ClangImporter/ImportType.cpp
++++ b/lib/ClangImporter/ImportType.cpp
+@@ -216,6 +216,11 @@ namespace {
+       /// The source type is 'NSUInteger'.
+       NSUInteger,
+ 
++      /// The source type is a 32-bit typedef that maps to Int or UInt, which
++      /// are 64 bits wide (Feature::WideInt). It is imported as Int32 or
++      /// UInt32, and as the mapped type where the value can be converted.
++      WideWord,
++
+       /// The source type is 'va_list'.
+       VAList,
+ 
+@@ -252,13 +257,14 @@ namespace {
+     operator ImportHintKind() const { return Kind; }
+ 
+     ImportHint(ImportHintKind kind) : Kind(kind) {
+-      assert(kind != ObjCBridged &&
++      assert(kind != ObjCBridged && kind != WideWord &&
+              "Bridged entry point requires a bridged type");
+     }
+ 
+     ImportHint(ImportHintKind kind, Type bridgedType)
+         : Kind(kind), BridgedType(bridgedType) {
+-      assert(kind == ImportHint::ObjCBridged && "Wrong kind for bridged type");
++      assert((kind == ImportHint::ObjCBridged || kind == ImportHint::WideWord) &&
++             "Wrong kind for bridged type");
+     }
+   };
+ 
+@@ -268,6 +274,7 @@ namespace {
+     case ImportHint::None:
+     case ImportHint::Boolean:
+     case ImportHint::NSUInteger:
++    case ImportHint::WideWord:
+     case ImportHint::Void:
+     case ImportHint::IntrusivelyRefCountedSmartPtr:
+       return false;
+@@ -948,6 +955,7 @@ namespace {
+ 
+         case ImportHint::Boolean:
+         case ImportHint::NSUInteger:
++        case ImportHint::WideWord:
+           // Toss out the special rules for these types; we still want to
+           // import as a wrapper.
+           return {mappedType, ImportHint::None};
+@@ -995,6 +1003,19 @@ namespace {
+         } else if (type->isPointerType() || type->isBlockPointerType()) {
+           hint = ImportHint::OtherPointer;
+         }
++        // With 64-bit Int on a 32-bit target, C's pointer-sized integers are
++        // half as wide as the type they map to.
++        if (Impl.SwiftContext.LangOpts.hasFeature(Feature::WideInt) &&
++            (mappedType->isInt() || mappedType->isUInt()) &&
++            Impl.getClangASTContext().getTypeSize(type) == 32) {
++          auto stored = Impl.getNamedSwiftType(
++              Impl.getStdlibModule(),
++              type->isSignedIntegerType() ? "Int32" : "UInt32");
++          if (!stored)
++            return Type();
++          return {stored, ImportHint(ImportHint::WideWord, mappedType)};
++        }
++
+         // Any other interesting mapped types should be hinted here.
+         return { mappedType, hint };
+       }
+@@ -1689,6 +1710,14 @@ static ImportedType adjustTypeForConcreteImport(
+       importedType = impl.SwiftContext.getBoolType();
+     break;
+ 
++  case ImportHint::WideWord:
++    // Int and UInt where the value is converted on its way in or out.
++    if (bridging == Bridgeability::Full && canBridgeTypes(importKind) &&
++        importKind != ImportTypeKind::ObjCCollectionElement &&
++        importKind != ImportTypeKind::Typedef)
++      importedType = hint.BridgedType;
++    break;
++
+   case ImportHint::NSUInteger:
+     // When NSUInteger is used as an enum's underlying type or if it does not
+     // come from a system module, make sure it stays unsigned.
+diff --git a/lib/IRGen/GenBuiltin.cpp b/lib/IRGen/GenBuiltin.cpp
+index d1303e4e..ce662922 100644
+--- a/lib/IRGen/GenBuiltin.cpp
++++ b/lib/IRGen/GenBuiltin.cpp
+@@ -332,7 +332,9 @@ void irgen::emitBuiltinCall(IRGenFunction &IGF, const BuiltinInfo &Builtin,
+   }
+ 
+   case BuiltinValueKind::CreateTaskGroupWithFlags: {
+-    auto groupFlags = args.claimNext();
++    // (An Int, which is wider than a word under Feature::WideInt.)
++    auto groupFlags = IGF.Builder.CreateZExtOrTrunc(args.claimNext(),
++                                                    IGF.IGM.SizeTy);
+     assert(args.size() == 0);
+     out.add(emitCreateTaskGroup(IGF, substitutions, groupFlags));
+     return;
+diff --git a/lib/IRGen/IRGenSIL.cpp b/lib/IRGen/IRGenSIL.cpp
+index 1617e7d0..33b39e38 100644
+--- a/lib/IRGen/IRGenSIL.cpp
++++ b/lib/IRGen/IRGenSIL.cpp
+@@ -3811,7 +3811,9 @@ static void emitBuiltinCreateAsyncTask(IRGenSILFunction &IGF,
+                                        swift::BuiltinInst *i) {
+   assert(i->getOperandValues().size() == 7 &&
+          "createAsyncTask needs 7 operands");
+-  auto flags = IGF.getLoweredSingletonExplosion(i->getOperand(0));
++  // (An Int, which is wider than a word under Feature::WideInt.)
++  auto flags = IGF.Builder.CreateZExtOrTrunc(
++      IGF.getLoweredSingletonExplosion(i->getOperand(0)), IGF.IGM.SizeTy);
+   auto serialExecutor = IGF.getLoweredOptionalExplosion(i->getOperand(1));
+   auto taskGroup = IGF.getLoweredOptionalExplosion(i->getOperand(2));
+   auto taskExecutorUnowned = IGF.getLoweredOptionalExplosion(i->getOperand(3));
+diff --git a/lib/IRGen/SwiftTargetInfo.cpp b/lib/IRGen/SwiftTargetInfo.cpp
+index b8ed5876..5004f450 100644
+--- a/lib/IRGen/SwiftTargetInfo.cpp
++++ b/lib/IRGen/SwiftTargetInfo.cpp
+@@ -199,6 +199,17 @@ static void configureWasm32(IRGenModule &IGM, const llvm::Triple &triple,
+     SWIFT_ABI_WASM32_LEAST_VALID_POINTER;
+ }
+ 
++/// Configures target-specific information for wasm64 platforms: the pointers
++/// have the spare bits of x86-64's (engines give a 64-bit memory far less than
++/// 2^56 bytes).
++static void configureWasm64(IRGenModule &IGM, const llvm::Triple &triple,
++                            SwiftTargetInfo &target) {
++  target.LeastValidPointerValue =
++    SWIFT_ABI_WASM32_LEAST_VALID_POINTER;
++  setToMask(target.PointerSpareBits, 64,
++            SWIFT_ABI_X86_64_SWIFT_SPARE_BITS_MASK);
++}
++
+ /// Configure a default target.
+ SwiftTargetInfo::SwiftTargetInfo(
+   llvm::Triple::ObjectFormatType outputObjectFormat,
+@@ -273,6 +284,9 @@ SwiftTargetInfo SwiftTargetInfo::get(IRGenModule &IGM) {
+   case llvm::Triple::wasm32:
+     configureWasm32(IGM, triple, target);
+     break;
++  case llvm::Triple::wasm64:
++    configureWasm64(IGM, triple, target);
++    break;
+ 
+   default:
+     // FIXME: Complain here? Default target info is unlikely to be correct.
+diff --git a/lib/SIL/IR/Bridging.cpp b/lib/SIL/IR/Bridging.cpp
+index 56a96194..d9309e64 100644
+--- a/lib/SIL/IR/Bridging.cpp
++++ b/lib/SIL/IR/Bridging.cpp
+@@ -176,6 +176,18 @@ Type TypeConverter::getLoweredCBridgedType(AbstractionPattern pattern,
+     return t;
+   }
+ 
++  // With 64-bit Int on a 32-bit target, an Int that stands for one of C's
++  // pointer-sized integers (size_t, ptrdiff_t, uintptr_t) goes through
++  // Int32 or UInt32.
++  if (clangTy && Context.LangOpts.hasFeature(Feature::WideInt) &&
++      (t->isInt() || t->isUInt()) && clangTy->isIntegerType() &&
++      Context.getClangModuleLoader()->getClangASTContext().getTypeSize(
++          clangTy) == 32) {
++    auto *decl = clangTy->isSignedIntegerType() ? Context.getInt32Decl()
++                                                : Context.getUInt32Decl();
++    return decl->getDeclaredInterfaceType();
++  }
++
+   if (t->isForeignReferenceType()) {
+     if (auto rd = getBridgedSmartPtr(pattern)) {
+       return cast<TypeDecl>(
+diff --git a/lib/SILGen/SILGenBridging.cpp b/lib/SILGen/SILGenBridging.cpp
+index d921ef8d..a0c3b19d 100644
+--- a/lib/SILGen/SILGenBridging.cpp
++++ b/lib/SILGen/SILGenBridging.cpp
+@@ -283,6 +283,67 @@ static ManagedValue emitBridgeBoolToWindowsBool(SILGenFunction &SGF,
+   return SGF.emitManagedRValueWithCleanup(R);
+ }
+ 
++/// Whether a value of one of these types becomes the other because Int is
++/// 64 bits wide on a 32-bit target (Feature::WideInt).
++static bool isWideIntBridging(SILGenFunction &SGF, CanType nativeType,
++                              CanType bridgedType) {
++  auto &ctx = SGF.getASTContext();
++  if (!ctx.LangOpts.hasFeature(Feature::WideInt) ||
++      !(nativeType->isInt() || nativeType->isUInt()))
++    return false;
++  auto *bridged = bridgedType->getAnyNominal();
++  return bridged && (bridged == ctx.getInt32Decl() ||
++                     bridged == ctx.getUInt32Decl());
++}
++
++/// Convert between Int or UInt and the Int32 or UInt32 that C passes for a
++/// size_t, ptrdiff_t or uintptr_t.
++static ManagedValue emitWideIntBridging(SILGenFunction &SGF, SILLocation loc,
++                                        ManagedValue v, SILType resultTy,
++                                        bool toNative) {
++  auto &ctx = SGF.getASTContext();
++  auto fieldOf = [&](SILType ty) {
++    auto *decl = ty.getStructOrBoundGenericStruct();
++    return *decl->getStoredProperties().begin();
++  };
++  auto srcTy = v.getType();
++  auto *srcField = fieldOf(srcTy);
++  auto srcFieldTy = srcTy.getFieldType(srcField, SGF.SGM.M,
++                                       SGF.getTypeExpansionContext());
++  auto dstFieldTy = resultTy.getFieldType(fieldOf(resultTy), SGF.SGM.M,
++                                          SGF.getTypeExpansionContext());
++  SILValue raw =
++      SGF.B.createStructExtract(loc, v.getValue(), srcField, srcFieldTy);
++  if (toNative) {
++    // An Int keeps the sign, also of a size_t: C's (size_t)-1 is -1, as it is
++    // where Int is as wide as size_t.
++    const char *name =
++        resultTy.getASTType()->isInt() ? "sext_Int32_Int64" : "zext_Int32_Int64";
++    raw = SGF.B.createBuiltin(loc, ctx.getIdentifier(name), dstFieldTy, {},
++                              {raw});
++  } else {
++    // Stop on a value that neither a signed nor an unsigned 32-bit integer
++    // holds, so a size past 4 GB can't wrap around to a small one: it is one
++    // exactly when value + 2^31, as unsigned, is at least 2^32 + 2^31.
++    auto i1Ty = SILType::getBuiltinIntegerType(1, ctx);
++    auto lit = [&](uint64_t value) -> SILValue {
++      return SGF.B.createIntegerLiteral(loc, srcFieldTy, APInt(64, value));
++    };
++    SILValue offset =
++        SGF.B.createBuiltin(loc, ctx.getIdentifier("add_Int64"), srcFieldTy,
++                            {}, {raw, lit(uint64_t(1) << 31)});
++    SILValue tooWide = SGF.B.createBuiltin(
++        loc, ctx.getIdentifier("cmp_uge_Int64"), i1Ty, {},
++        {offset, lit((uint64_t(1) << 32) + (uint64_t(1) << 31))});
++    SGF.B.createCondFail(loc, tooWide,
++                         "Not enough bits to pass the value to C");
++    raw = SGF.B.createBuiltin(loc, ctx.getIdentifier("trunc_Int64_Int32"),
++                              dstFieldTy, {}, {raw});
++  }
++  SILValue result = SGF.B.createStruct(loc, resultTy, {raw});
++  return ManagedValue::forObjectRValueWithoutOwnership(result);
++}
++
+ static ManagedValue emitBridgeForeignBoolToBool(SILGenFunction &SGF,
+                                                 SILLocation loc,
+                                                 ManagedValue foreignBool,
+@@ -681,6 +742,10 @@ static ManagedValue emitNativeToCBridgedNonoptionalValue(SILGenFunction &SGF,
+   }
+ #include "swift/SIL/BridgedTypes.def"
+ 
++  if (isWideIntBridging(SGF, nativeType, bridgedType))
++    return emitWideIntBridging(SGF, loc, v, loweredBridgedTy,
++                               /*toNative*/ false);
++
+   // Bridge thick to Objective-C metatypes.
+   if (auto bridgedMetaTy = dyn_cast<AnyMetatypeType>(bridgedType)) {
+     if (bridgedMetaTy->hasRepresentation() &&
+@@ -1129,6 +1194,10 @@ static ManagedValue emitCBridgedToNativeValue(
+     }
+   }
+ 
++  if (isWideIntBridging(SGF, nativeType, bridgedType))
++    return emitWideIntBridging(SGF, loc, unwrapBridgedOptionals(v),
++                               loweredNativeTy, /*toNative*/ true);
++
+   // Bridge intrusively reference counted smart pointers
+   auto bridged = maybeBridgeSmartPtr(nativeType);
+   if (bridged.isValid())
+diff --git a/lib/Sema/LiteralExpressionFolding.cpp b/lib/Sema/LiteralExpressionFolding.cpp
+index 38aeac88..9d98d309 100644
+--- a/lib/Sema/LiteralExpressionFolding.cpp
++++ b/lib/Sema/LiteralExpressionFolding.cpp
+@@ -50,6 +50,8 @@ static unsigned getTargetPointerBitWidth(ASTContext &ctx) {
+   // `#if _pointerBitWidth` value.
+   if (ctx.LangOpts.Target.isArch16Bit())
+     return 16;
++  if (ctx.LangOpts.hasFeature(Feature::WideInt))
++    return 64;
+   if (ctx.LangOpts.Target.isArch32Bit())
+     return 32;
+   if (ctx.LangOpts.Target.isArch64Bit())

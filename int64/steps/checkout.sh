@@ -12,4 +12,3 @@ get swift-collections $(ver swift-collections) apple/swift-collections
 get swift-argument-parser $(ver swift-argument-parser) apple/swift-argument-parser
 (cd wasi-libc && git submodule update --init --depth 1 || true)
 du -sh * | sort -h
-python3 "$HERE/edit-build-script.py"

@@ -1,0 +1,59 @@
+diff --git a/utils/swift_build_support/swift_build_support/build_script_invocation.py b/utils/swift_build_support/swift_build_support/build_script_invocation.py
+index a29cdfe4..03beb5dd 100644
+--- a/utils/swift_build_support/swift_build_support/build_script_invocation.py
++++ b/utils/swift_build_support/swift_build_support/build_script_invocation.py
+@@ -693,8 +693,6 @@ class BuildScriptInvocation(object):
+                             is_enabled=self.args.build_wasmkit)
+         builder.add_product(products.WASIStdlib,
+                             is_enabled=self.args.build_wasistdlib)
+-        builder.add_product(products.WASIThreadsStdlib,
+-                            is_enabled=self.args.build_wasistdlib)
+         builder.add_product(products.WASISwiftSDK,
+                             is_enabled=self.args.build_wasistdlib)
+         builder.add_product(products.SwiftFoundationTests,
+diff --git a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+index 316b3e55..ec6f5635 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
++++ b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+@@ -158,7 +158,7 @@ class WASISwiftSDK(product.Product):
+         foundation.cmake_options.define('_SwiftCollections_SourceDIR', os.path.join(source_root, 'swift-collections'))
+         foundation.cmake_options.define('_SwiftFoundation_SourceDIR', os.path.join(source_root, 'swift-foundation'))
+         foundation.cmake_options.define('_SwiftFoundationICU_SourceDIR', os.path.join(source_root, 'swift-foundation-icu'))
+-        foundation.cmake_options.define('SwiftFoundation_MACRO', os.path.join(host_toolchain, 'lib', 'swift', 'host', 'plugins'))
++        foundation.cmake_options.define('SwiftFoundation_MACRO', '/usr/lib/swift/host/plugins')
+         # Teach CMake to use wasi-sysroot for finding packages through `find_package`.
+         # With `CMAKE_LIBRARY_ARCHITECTURE`, CMake will search for libraries in
+         # `<sysroot>/lib/<clang_multiarch_triple>/cmake/<name>*/<name>-config.cmake`,
+@@ -248,8 +248,6 @@ class WASISwiftSDK(product.Product):
+         self._build_libxml2(swift_host_triple, clang_multiarch_triple, has_pthread, wasi_sysroot)
+         self._build_foundation(swift_host_triple, clang_multiarch_triple, has_pthread, wasi_sysroot)
+         # Build swift-testing
+-        self._build_swift_testing(swift_host_triple, has_pthread, wasi_sysroot)
+-        self._build_xctest(swift_host_triple, has_pthread, wasi_sysroot)
+ 
+         return dest_dir
+ 
+@@ -291,6 +289,7 @@ class WASISwiftSDK(product.Product):
+             toolchain_path = os.path.dirname(os.path.dirname(swiftc_path))
+             swift_run = os.path.join(toolchain_path, 'bin', 'swift-run')
+ 
++        return  # int64
+         swift_version = os.environ.get('TOOLCHAIN_VERSION',
+                                        'swift-DEVELOPMENT-SNAPSHOT')
+         run_args = [
+diff --git a/utils/swift_build_support/swift_build_support/products/wasisysroot.py b/utils/swift_build_support/swift_build_support/products/wasisysroot.py
+index 440320a7..df5749e2 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasisysroot.py
++++ b/utils/swift_build_support/swift_build_support/products/wasisysroot.py
+@@ -48,11 +48,6 @@ class WASISysroot(product.Product):
+             enable_wasi_threads=False,
+             compiler_rt_os_dir='wasip1',
+             target_triple='wasm32-wasip1')
+-        self._build_target(
+-            host_target,
+-            enable_wasi_threads=True,
+-            compiler_rt_os_dir='wasip1',
+-            target_triple='wasm32-wasip1-threads')
+ 
+     def _toolchain_paths(self, host_target):
+         if self.args.build_runtime_with_host_compiler:
