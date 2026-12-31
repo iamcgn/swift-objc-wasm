@@ -168,7 +168,7 @@ IMP object_getMethodImplementation(id obj, SEL sel);
 - (NSUInteger)retainCount { return _objc_rootRetainCount(self); }
 
 /* CoreFoundation-style type identification used by the Swift runtime's bridging. */
-- (unsigned long)_cfTypeID { return 1; }
+- (NSUInteger)_cfTypeID { return 1; }
 
 @end
 

@@ -18,9 +18,9 @@
 
 @implementation __NSCFConstantString
 
-- (unsigned long)length { return (unsigned long)_length; }
+- (NSUInteger)length { return (NSUInteger)_length; }
 - (const char *)UTF8String { return _bytes; }
-- (unsigned short)characterAtIndex:(unsigned long)index { return index < (unsigned long)_length ? (unsigned char)_bytes[index] : 0; }
+- (unsigned short)characterAtIndex:(NSUInteger)index { return index < (NSUInteger)_length ? (unsigned char)_bytes[index] : 0; }
 - (BOOL)isEqual:(id)other {
     if (other == self) return YES;
     if (!other || ![other isKindOfClass:[__NSCFConstantString class]]) return NO;
@@ -37,7 +37,7 @@
 - (oneway void)release {}
 - (id)autorelease { return self; }
 - (NSUInteger)retainCount { return ULONG_MAX; }
-- (unsigned long)_cfTypeID { return 7; }   /* CFString */
+- (NSUInteger)_cfTypeID { return 7; }   /* CFString */
 
 @end
 

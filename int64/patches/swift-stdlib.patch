@@ -75,6 +75,27 @@ index 3c89c0e2..558c0d71 100644
  
  /// Return the human-readable full name of the mangled function name passed in.
  /// func _getMangledTypeName(_ mangledName: UnsafePointer<UInt8>,
+diff --git a/include/swift/Runtime/ObjCBridge.h b/include/swift/Runtime/ObjCBridge.h
+index a24fb03f..d616f415 100644
+--- a/include/swift/Runtime/ObjCBridge.h
++++ b/include/swift/Runtime/ObjCBridge.h
+@@ -19,6 +19,7 @@
+ 
+ #include "swift/Runtime/Config.h"
+ #include <cstdint>
++#include "swift/shims/SwiftStdint.h"
+ 
+ struct objc_class;
+ 
+@@ -85,7 +86,7 @@ void swift_rootObjCDealloc(HeapObject *self);
+ // Uses Swift bridging to box a C string into an NSString without introducing
+ // a link-time dependency on NSString.
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_API
+-id swift_stdlib_NSStringFromUTF8(const char *cstr, int len);
++id swift_stdlib_NSStringFromUTF8(const char *cstr, __swift_int_t len);
+ 
+ }
+ 
 diff --git a/stdlib/public/CommandLineSupport/CommandLine.cpp b/stdlib/public/CommandLineSupport/CommandLine.cpp
 index 4056e7e7..bf674460 100644
 --- a/stdlib/public/CommandLineSupport/CommandLine.cpp
@@ -238,6 +259,54 @@ index 8c35ca3c..e7f88e81 100644
  }
  
  // !os(Windows)
+diff --git a/stdlib/public/SwiftShims/swift/shims/CoreFoundationShims.h b/stdlib/public/SwiftShims/swift/shims/CoreFoundationShims.h
+index ffba3ee5..58ea4eb4 100644
+--- a/stdlib/public/SwiftShims/swift/shims/CoreFoundationShims.h
++++ b/stdlib/public/SwiftShims/swift/shims/CoreFoundationShims.h
+@@ -31,11 +31,15 @@ extern "C" {
+ typedef unsigned long long _swift_shims_CFHashCode;
+ typedef signed long long _swift_shims_CFIndex;
+ #else
+-typedef unsigned long _swift_shims_CFHashCode;
+-typedef signed long _swift_shims_CFIndex;
++typedef __swift_uint_t _swift_shims_CFHashCode;
++typedef __swift_int_t _swift_shims_CFIndex;
+ #endif
+ 
++#if defined(SWIFT_WIDE_INT)
++typedef __swift_uint_t _swift_shims_NSUInteger;
++#else
+ typedef unsigned long _swift_shims_NSUInteger;
++#endif
+ 
+ // Consider creating SwiftMacTypes.h for these
+ typedef unsigned char _swift_shims_Boolean;
+@@ -64,14 +68,14 @@ _swift_stdlib_CFStringHashCString(const _swift_shims_UInt8 * _Nonnull bytes,
+ SWIFT_RUNTIME_STDLIB_API
+ const __swift_uint8_t * _Nullable
+ _swift_stdlib_NSStringCStringUsingEncodingTrampoline(id _Nonnull obj,
+-                                                     unsigned long encoding);
++                                                     _swift_shims_NSUInteger encoding);
+ 
+ SWIFT_RUNTIME_STDLIB_API
+ __swift_uint8_t
+ _swift_stdlib_NSStringGetCStringTrampoline(id _Nonnull obj,
+                                            _swift_shims_UInt8 *_Nonnull buffer,
+                                            _swift_shims_CFIndex maxLength,
+-                                           unsigned long encoding);
++                                           _swift_shims_NSUInteger encoding);
+ 
+ SWIFT_RUNTIME_STDLIB_API
+ __swift_uint8_t
+@@ -85,7 +89,7 @@ _swift_stdlib_CreateIndirectTaggedPointerString(const __swift_uint8_t * _Nonnull
+ SWIFT_RUNTIME_STDLIB_API
+ _swift_shims_NSUInteger
+ _swift_stdlib_NSStringLengthOfBytesInEncodingTrampoline(id _Nonnull obj,
+-                                                        unsigned long encoding);
++                                                        _swift_shims_NSUInteger encoding);
+ 
+ #endif // __OBJC2__
+ 
 diff --git a/stdlib/public/SwiftShims/swift/shims/FoundationShims.h b/stdlib/public/SwiftShims/swift/shims/FoundationShims.h
 index b11ffbe7..1e3bda7c 100644
 --- a/stdlib/public/SwiftShims/swift/shims/FoundationShims.h
@@ -458,6 +527,19 @@ index 590f84af..db3df8b7 100644
  
  @available(SwiftStdlib 6.0, *)
  extension WordPair: AtomicRepresentable {
+diff --git a/stdlib/public/core/ArrayBuffer.swift b/stdlib/public/core/ArrayBuffer.swift
+index c4f8d9ea..a470fade 100644
+--- a/stdlib/public/core/ArrayBuffer.swift
++++ b/stdlib/public/core/ArrayBuffer.swift
+@@ -614,7 +614,7 @@ extension _ArrayBuffer {
+       AnyObject,
+       UnsafeRawPointer,
+       AnyObject?,
+-      UInt
++      _PointerUInt
+     ) -> Void).self)
+     unsafe setter(
+       _storage.objCInstance,
 diff --git a/stdlib/public/core/AtomicInt.swift.gyb b/stdlib/public/core/AtomicInt.swift.gyb
 index 8662e27c..f81e5722 100644
 --- a/stdlib/public/core/AtomicInt.swift.gyb
@@ -1577,6 +1659,19 @@ index b68a9620..411c185e 100644
        self = .shared
      default:
        self = .cocoa
+diff --git a/stdlib/public/core/StringGuts.swift b/stdlib/public/core/StringGuts.swift
+index 7081a0f8..dd2edc35 100644
+--- a/stdlib/public/core/StringGuts.swift
++++ b/stdlib/public/core/StringGuts.swift
+@@ -549,7 +549,7 @@ extension _StringGuts {
+         AnyObject,
+         UnsafeRawPointer,
+         AnyObject?,
+-        UInt
++        _PointerUInt
+       ) -> Void).self
+     )
+ 
 diff --git a/stdlib/public/core/StringObject.swift b/stdlib/public/core/StringObject.swift
 index 7202cd54..12b25b9e 100644
 --- a/stdlib/public/core/StringObject.swift
@@ -1986,6 +2081,66 @@ index 1dc94030..85f71f22 100644
                                             const char **outName,
                                             void (**outFreeFunc)(const char *),
                                             const Metadata *T) {
+diff --git a/stdlib/public/runtime/SwiftObject.mm b/stdlib/public/runtime/SwiftObject.mm
+index f3e91968..f71f8efe 100644
+--- a/stdlib/public/runtime/SwiftObject.mm
++++ b/stdlib/public/runtime/SwiftObject.mm
+@@ -1657,9 +1657,9 @@ bool swift::swift_isEscapingClosureAtFileLocation(const HeapObject *object,
+   return isEscaping;
+ }
+ 
+-struct ClassExtents {
+-  size_t negative;
+-  size_t positive; 
++struct ClassExtents { // Two of Swift's UInt.
++  __swift_uint_t negative;
++  __swift_uint_t positive;
+ };
+ 
+ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_SPI
+diff --git a/stdlib/public/stubs/FoundationHelpers.mm b/stdlib/public/stubs/FoundationHelpers.mm
+index 73b738b0..097304ff 100644
+--- a/stdlib/public/stubs/FoundationHelpers.mm
++++ b/stdlib/public/stubs/FoundationHelpers.mm
+@@ -90,8 +90,8 @@ _swift_stdlib_CFStringHashCString(const _swift_shims_UInt8 * _Nonnull bytes,
+ 
+ const __swift_uint8_t *
+ _swift_stdlib_NSStringCStringUsingEncodingTrampoline(id _Nonnull obj,
+-                                                  unsigned long encoding) {
+-  typedef __swift_uint8_t * _Nullable (*cStrImplPtr)(id, SEL, unsigned long);
++                                                  _swift_shims_NSUInteger encoding) {
++  typedef __swift_uint8_t * _Nullable (*cStrImplPtr)(id, SEL, _swift_shims_NSUInteger);
+   cStrImplPtr imp = (cStrImplPtr)class_getMethodImplementation([obj superclass],
+                                                                @selector(cStringUsingEncoding:));
+   return imp(obj, @selector(cStringUsingEncoding:), encoding);
+@@ -101,12 +101,12 @@ __swift_uint8_t
+ _swift_stdlib_NSStringGetCStringTrampoline(id _Nonnull obj,
+                                          _swift_shims_UInt8 *buffer,
+                                          _swift_shims_CFIndex maxLength,
+-                                         unsigned long encoding) {
++                                         _swift_shims_NSUInteger encoding) {
+   typedef __swift_uint8_t (*getCStringImplPtr)(id,
+                                              SEL,
+                                              _swift_shims_UInt8 *,
+                                              _swift_shims_CFIndex,
+-                                             unsigned long);
++                                             _swift_shims_NSUInteger);
+   SEL sel = @selector(getCString:maxLength:encoding:);
+   getCStringImplPtr imp = (getCStringImplPtr)class_getMethodImplementation([obj superclass], sel);
+   
+@@ -117,10 +117,10 @@ _swift_stdlib_NSStringGetCStringTrampoline(id _Nonnull obj,
+ SWIFT_RUNTIME_STDLIB_API
+ _swift_shims_NSUInteger
+ _swift_stdlib_NSStringLengthOfBytesInEncodingTrampoline(id _Nonnull obj,
+-                                                        unsigned long encoding) {
++                                                        _swift_shims_NSUInteger encoding) {
+   typedef _swift_shims_NSUInteger (*getLengthImplPtr)(id,
+                                                       SEL,
+-                                                      unsigned long);
++                                                      _swift_shims_NSUInteger);
+   SEL sel = @selector(lengthOfBytesUsingEncoding:);
+   getLengthImplPtr imp = (getLengthImplPtr)class_getMethodImplementation([obj superclass], sel);
+   
 diff --git a/stdlib/public/stubs/GlobalObjects.cpp b/stdlib/public/stubs/GlobalObjects.cpp
 index b2dcc406..c25819ae 100644
 --- a/stdlib/public/stubs/GlobalObjects.cpp
