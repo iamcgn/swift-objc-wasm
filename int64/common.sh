@@ -10,9 +10,8 @@ ARGS=(
   --bootstrapping=hosttools
   --host-cc=/usr/bin/clang --host-cxx=/usr/bin/clang++
   --llvm-targets-to-build="X86;WebAssembly"
-  --install-swift --install-llvm --install-prefix=/usr --install-destdir="$T"
+  --install-llvm --install-prefix=/usr --install-destdir="$T"
   "--llvm-install-components=llvm-ar;llvm-nm;llvm-ranlib;llvm-objdump;llvm-objcopy;llvm-symbolizer;clang;clang-resource-headers;lld"
-  "--swift-install-components=compiler;clang-builtin-headers;libexec;toolchain-tools;license"
   --extra-cmake-options="-DLLVM_PARALLEL_LINK_JOBS=1 -DSWIFT_PARALLEL_LINK_JOBS=1"
   --jobs 4
 )
