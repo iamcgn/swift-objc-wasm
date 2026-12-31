@@ -505,3 +505,19 @@ index 38aeac88..9d98d309 100644
    if (ctx.LangOpts.Target.isArch32Bit())
      return 32;
    if (ctx.LangOpts.Target.isArch64Bit())
+diff --git a/lib/Sema/TypeCheckDeclObjC.cpp b/lib/Sema/TypeCheckDeclObjC.cpp
+index a333a9d9..44b3528b 100644
+--- a/lib/Sema/TypeCheckDeclObjC.cpp
++++ b/lib/Sema/TypeCheckDeclObjC.cpp
+@@ -1758,6 +1758,11 @@ static void checkObjCNameValidity(ValueDecl *VD, ObjCAttr *attr) {
+ 
+ /// Determine whether the given type is a C integer type.
+ static bool isCIntegerType(Type type) {
++  // Int and UInt have a C type even where none of C's own integer types maps to
++  // them (Feature::WideInt).
++  if (type->isInt() || type->isUInt())
++    return true;
++
+   auto nominal = type->getAnyNominal();
+   if (!nominal) return false;
+ 
