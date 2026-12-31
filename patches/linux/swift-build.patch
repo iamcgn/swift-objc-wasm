@@ -1,0 +1,177 @@
+diff --git a/stdlib/public/Cxx/libstdcxx/CMakeLists.txt b/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
+index 24679f35..f64a27cf 100644
+--- a/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
++++ b/stdlib/public/Cxx/libstdcxx/CMakeLists.txt
+@@ -3,6 +3,10 @@ foreach(sdk ${SWIFT_SDKS})
+   if(NOT sdk IN_LIST SWIFT_LIBSTDCXX_PLATFORMS)
+     continue()
+   endif()
++  # A compiler built without a standard library still imports libstdc++ itself.
++  if(NOT TARGET swift-stdlib-${SWIFT_SDK_${sdk}_LIB_SUBDIR})
++    add_custom_target(swift-stdlib-${SWIFT_SDK_${sdk}_LIB_SUBDIR})
++  endif()
+ 
+   set(module_dir "${SWIFTLIB_DIR}/${SWIFT_SDK_${sdk}_LIB_SUBDIR}")
+   set(module_dir_static "${SWIFTSTATICLIB_DIR}/${SWIFT_SDK_${sdk}_LIB_SUBDIR}")
+diff --git a/utils/swift_build_support/swift_build_support/build_script_invocation.py b/utils/swift_build_support/swift_build_support/build_script_invocation.py
+index a29cdfe4..03beb5dd 100644
+--- a/utils/swift_build_support/swift_build_support/build_script_invocation.py
++++ b/utils/swift_build_support/swift_build_support/build_script_invocation.py
+@@ -693,8 +693,6 @@ class BuildScriptInvocation(object):
+                             is_enabled=self.args.build_wasmkit)
+         builder.add_product(products.WASIStdlib,
+                             is_enabled=self.args.build_wasistdlib)
+-        builder.add_product(products.WASIThreadsStdlib,
+-                            is_enabled=self.args.build_wasistdlib)
+         builder.add_product(products.WASISwiftSDK,
+                             is_enabled=self.args.build_wasistdlib)
+         builder.add_product(products.SwiftFoundationTests,
+diff --git a/utils/swift_build_support/swift_build_support/products/wasistdlib.py b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
+index 4357faca..521fda72 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasistdlib.py
++++ b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
+@@ -44,6 +44,10 @@ class WASIStdlib(cmake_product.CMakeProduct):
+         return self.args.test_wasistdlib
+ 
+     def build(self, host_target):
++        # SWIFT_WIDE_INT=1 builds the variant whose Int is 64 bits wide, in its own directory.
++        if os.environ.get('SWIFT_WIDE_INT'):
++            objc = 'objc' if os.environ.get('SWIFT_OBJC_WASM_RUNTIME') else ''
++            self.build_dir = self.build_dir.replace('wasistdlib-', 'wasiwide%sstdlib-' % objc)
+         self._build(host_target, 'wasm32-wasip1', 'wasip1-wasm32')
+ 
+     def _build(self, host_target, target_triple, short_triple):
+@@ -170,7 +174,6 @@ class WASIStdlib(cmake_product.CMakeProduct):
+         self.cmake_options.define(
+             'SWIFT_STDLIB_COMPACT_ABSOLUTE_FUNCTION_POINTER:BOOL', 'TRUE')
+         self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_CONCURRENCY:BOOL', 'TRUE')
+-        self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_DISTRIBUTED:BOOL', 'TRUE')
+         self.cmake_options.define(
+             'SWIFT_ENABLE_EXPERIMENTAL_STRING_PROCESSING:BOOL', 'TRUE')
+         self.cmake_options.define('SWIFT_PATH_TO_STRING_PROCESSING_SOURCE:PATH',
+@@ -182,9 +185,20 @@ class WASIStdlib(cmake_product.CMakeProduct):
+         self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_OBSERVATION:BOOL', 'TRUE')
+         self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_DIFFERENTIABLE_PROGRAMMING', 'TRUE')
+ 
+-        self.cmake_options.define('SWIFT_SHOULD_BUILD_EMBEDDED_STDLIB:BOOL', 'TRUE')
++        wide = bool(os.environ.get('SWIFT_WIDE_INT'))
++        embedded = 'FALSE' if wide else 'TRUE'
++        self.cmake_options.define('SWIFT_SHOULD_BUILD_EMBEDDED_STDLIB:BOOL', embedded)
+         self.cmake_options.define(
+-            'SWIFT_SHOULD_BUILD_EMBEDDED_STDLIB_CROSS_COMPILING', 'TRUE')
++            'SWIFT_SHOULD_BUILD_EMBEDDED_STDLIB_CROSS_COMPILING', embedded)
++        # The distributed-actor entry points still pass lengths as C's size_t.
++        self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_DISTRIBUTED:BOOL',
++                                  'FALSE' if wide else 'TRUE')
++        if wide:
++            self.cmake_options.define('SWIFT_STDLIB_WIDE_INT:BOOL', 'TRUE')
++            self.cmake_options.define('SWIFT_STDLIB_EXTRA_C_COMPILE_FLAGS:STRING',
++                                      '-DSWIFT_WIDE_INT=1')
++            self.cmake_options.define('SWIFT_STDLIB_EXTRA_SWIFT_COMPILE_FLAGS:STRING',
++                                      '-enable-experimental-feature;WideInt')
+         self.cmake_options.define(
+             'SWIFT_SDK_embedded_ARCH_wasm32_PATH:PATH',
+             self._wasi_sysroot_path("wasm32-wasip1"))
+diff --git a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+index 3891e643..fe291c90 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
++++ b/utils/swift_build_support/swift_build_support/products/wasiswiftsdk.py
+@@ -38,8 +38,13 @@ class WASISwiftSDK(product.Product):
+     def should_test(self, host_target):
+         return False
+ 
++    # The variant whose Int is 64 bits wide has the same triple and its own directories.
++    _wide = bool(os.environ.get('SWIFT_WIDE_INT'))
++    _objc = 'objc' if os.environ.get('SWIFT_OBJC_WASM_RUNTIME') else ''
++    _suffix = '-wide' + _objc if _wide else ''
++
+     def _target_package_path(self, swift_host_triple):
+-        return os.path.join(self.build_dir, 'Toolchains', swift_host_triple)
++        return os.path.join(self.build_dir, 'Toolchains', swift_host_triple + self._suffix)
+ 
+     def _append_platform_cmake_options(self, cmake_options, swift_host_triple, has_pthread, wasi_sysroot, extra_swift_flags):
+         cmake_options.define('CMAKE_SYSTEM_NAME:STRING', 'WASI')
+@@ -68,6 +73,10 @@ class WASISwiftSDK(product.Product):
+                             '-I', objc_include, '-Xcc', '-I' + objc_include]
+             c_flags += ['-fobjc-runtime=ios-7.0', '-I' + objc_include]
+             cxx_flags += ['-fobjc-runtime=ios-7.0', '-I' + objc_include]
++        if self._wide:
++            c_flags.append('-DSWIFT_WIDE_INT=1')
++            cxx_flags.append('-DSWIFT_WIDE_INT=1')
++            swift_flags.extend(['-enable-experimental-feature', 'WideInt'])
+         if has_pthread:
+             clang_flags = ['-mthread-model', 'posix', '-pthread']
+             c_flags.extend(clang_flags)
+@@ -97,7 +106,7 @@ class WASISwiftSDK(product.Product):
+             toolchain=self.toolchain,
+             source_dir=os.path.join(
+                 os.path.dirname(self.source_dir), 'libxml2'),
+-            build_dir=os.path.join(self.build_dir, 'libxml2', swift_host_triple))
++            build_dir=os.path.join(self.build_dir, 'libxml2', swift_host_triple + self._suffix))
+         self._append_platform_cmake_options(
+             libxml2.cmake_options, swift_host_triple, has_pthread, wasi_sysroot, [])
+         libxml2.cmake_options.define('LIBXML2_WITH_C14N', 'FALSE')
+@@ -160,7 +169,7 @@ class WASISwiftSDK(product.Product):
+             toolchain=self.toolchain,
+             source_dir=os.path.join(
+                 os.path.dirname(self.source_dir), 'swift-corelibs-foundation'),
+-            build_dir=os.path.join(self.build_dir, 'foundation', swift_host_triple))
++            build_dir=os.path.join(self.build_dir, 'foundation', swift_host_triple + self._suffix))
+         self._append_platform_cmake_options(
+             foundation.cmake_options, swift_host_triple, has_pthread, wasi_sysroot, [])
+         foundation.cmake_options.define('BUILD_SHARED_LIBS', 'FALSE')
+@@ -168,7 +177,7 @@ class WASISwiftSDK(product.Product):
+         foundation.cmake_options.define('_SwiftCollections_SourceDIR', os.path.join(source_root, 'swift-collections'))
+         foundation.cmake_options.define('_SwiftFoundation_SourceDIR', os.path.join(source_root, 'swift-foundation'))
+         foundation.cmake_options.define('_SwiftFoundationICU_SourceDIR', os.path.join(source_root, 'swift-foundation-icu'))
+-        foundation.cmake_options.define('SwiftFoundation_MACRO', os.path.join(host_toolchain, 'lib', 'swift', 'host', 'plugins'))
++        foundation.cmake_options.define('SwiftFoundation_MACRO', '/usr/lib/swift/host/plugins')
+         # Teach CMake to use wasi-sysroot for finding packages through `find_package`.
+         # With `CMAKE_LIBRARY_ARCHITECTURE`, CMake will search for libraries in
+         # `<sysroot>/lib/<clang_multiarch_triple>/cmake/<name>*/<name>-config.cmake`,
+@@ -269,8 +278,6 @@ class WASISwiftSDK(product.Product):
+             # libobjc-wasm: no XCTest or Swift Testing in the interop SDK.
+             return dest_dir
+         # Build swift-testing
+-        self._build_swift_testing(swift_host_triple, has_pthread, wasi_sysroot)
+-        self._build_xctest(swift_host_triple, has_pthread, wasi_sysroot)
+ 
+         return dest_dir
+ 
+@@ -284,10 +291,8 @@ class WASISwiftSDK(product.Product):
+         #    and header paths from the sysroot
+         #    https://github.com/llvm/llvm-project/blob/73ef397fcba35b7b4239c00bf3e0b4e689ca0add/clang/lib/Driver/ToolChains/WebAssembly.cpp#L29-L36
+         for swift_host_triple, clang_multiarch_triple, build_basename, build_sdk, has_pthread in [
+-            ('wasm32-unknown-wasip1', 'wasm32-wasip1', 'wasistdlib', True, False),
+-            # TODO: Include p1-threads in the Swift SDK once sdk-generator supports multi-target SDK
+-            ('wasm32-unknown-wasip1-threads', 'wasm32-wasip1-threads',
+-             'wasithreadsstdlib', False, True),
++            ('wasm32-unknown-wasip1', 'wasm32-wasip1',
++             'wasiwide%sstdlib' % self._objc if self._wide else 'wasistdlib', True, False),
+         ]:
+             stdlib_build_path = os.path.join(
+                 build_root, '%s-%s' % (build_basename, host_target))
+@@ -315,6 +320,7 @@ class WASISwiftSDK(product.Product):
+             toolchain_path = os.path.dirname(os.path.dirname(swiftc_path))
+             swift_run = os.path.join(toolchain_path, 'bin', 'swift-run')
+ 
++        return  # sdk/assemble-artifactbundle.sh of swift-objc-wasm makes the SDK
+         swift_version = os.environ.get('TOOLCHAIN_VERSION',
+                                        'swift-DEVELOPMENT-SNAPSHOT')
+         run_args = [
+diff --git a/utils/swift_build_support/swift_build_support/products/wasisysroot.py b/utils/swift_build_support/swift_build_support/products/wasisysroot.py
+index 440320a7..df5749e2 100644
+--- a/utils/swift_build_support/swift_build_support/products/wasisysroot.py
++++ b/utils/swift_build_support/swift_build_support/products/wasisysroot.py
+@@ -48,11 +48,6 @@ class WASISysroot(product.Product):
+             enable_wasi_threads=False,
+             compiler_rt_os_dir='wasip1',
+             target_triple='wasm32-wasip1')
+-        self._build_target(
+-            host_target,
+-            enable_wasi_threads=True,
+-            compiler_rt_os_dir='wasip1',
+-            target_triple='wasm32-wasip1-threads')
+ 
+     def _toolchain_paths(self, host_target):
+         if self.args.build_runtime_with_host_compiler:

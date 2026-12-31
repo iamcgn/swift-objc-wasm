@@ -1,0 +1,128 @@
+name: Linux SDKs
+# The Objective-C runtime SDK and its 64-bit Int variant for a Linux x86_64 host, built on
+# GitHub's Linux machines (toolchain/linux): the compiler (about two and a half hours), the two
+# SDKs, then the checks in a clean container that holds only the release archives.
+# A dispatch on main with `release` publishes the archives under that tag, beside the macOS
+# releases (v*), and never as the repository's latest release.
+on:
+  push:
+    branches: ['claude/int64-sdk*']
+    paths: [.github/workflows/linux-sdk.yml]
+  workflow_dispatch:
+    inputs:
+      compiler_run:
+        description: "A run of this workflow whose compiler tree to use again, instead of building one"
+        type: string
+        default: ""
+      release:
+        description: "Publish the archives as this release (e.g. linux-1); empty publishes nothing"
+        type: string
+        default: ""
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: linux-sdk-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  WASM_SDK_URL: https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz
+  WASM_SDK_CHECKSUM: 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
+  SWIFT_SOURCE: /w/swift-source
+  HOME: /root
+jobs:
+  compiler:
+    if: inputs.compiler_run == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    container:
+      image: swift:6.4.4
+      volumes: [/usr/local/lib/android:/host/android, /usr/share/dotnet:/host/dotnet, /opt/ghc:/host/ghc]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Disk and tools
+        run: |
+          rm -rf /host/android/* /host/dotnet/* /host/ghc/*
+          toolchain/linux/apt.sh; df -h /
+      - name: The compiler
+        run: toolchain/linux/build-compiler.sh
+      - name: Keep the tree
+        run: |
+          mkdir -p /w/out; tar -C /w -c swift-source | zstd -q -T0 -3 | split -b 1900m - /w/out/tree.tar.zst.
+          ls -l /w/out; df -h / | tail -1
+      - uses: actions/upload-artifact@v4
+        with: { name: compiler-tree, path: /w/out, retention-days: 14, compression-level: 0 }
+  sdks:
+    needs: compiler
+    if: ${{ !cancelled() && (needs.compiler.result == 'success' || needs.compiler.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    container:
+      image: swift:6.4.4
+      volumes: [/usr/local/lib/android:/host/android, /usr/share/dotnet:/host/dotnet, /opt/ghc:/host/ghc]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Tools and the stock wasm SDK
+        run: |
+          rm -rf /host/android/* /host/dotnet/* /host/ghc/*
+          toolchain/linux/apt.sh; git config --global --add safe.directory '*'
+          toolchain/linux/install-sdk.sh "$WASM_SDK_URL" "$WASM_SDK_CHECKSUM"
+      - uses: actions/download-artifact@v4
+        with:
+          name: compiler-tree
+          path: /w/in
+          run-id: ${{ inputs.compiler_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Unpack the compiler tree
+        run: |
+          cat /w/in/tree.tar.zst.* | zstd -dcq -T0 | tar -x -C /w; rm -r /w/in
+          # New inodes: without this, git would take every file for a changed one.
+          for r in swift llvm-project swift-foundation swift-experimental-string-processing; do git -C "$SWIFT_SOURCE/$r" update-index -q --refresh || true; done
+      - name: The two SDKs
+        run: toolchain/linux/build-sdks.sh
+      - name: The runtime's own tests
+        run: |
+          . toolchain/linux/common.sh
+          CLANG="$STAGED/bin/clang" WASMKIT=$(command -v wasmkit) BUNDLE=$(stock_wasi) WITH_OBJC=1 runtime/tests/run.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-sdks, path: "build/linux/*.tar.gz\nbuild/linux/SHA256SUMS", retention-days: 14, compression-level: 0 }
+  test:
+    needs: sdks
+    if: ${{ !cancelled() && needs.sdks.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container: swift:6.4.4
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [swift-6.4.4-RELEASE_wasm-objc, swift-6.4.4-RELEASE_wasm-objc-int64]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: linux-sdks, path: /w/sdks }
+      - name: Install it from its archive
+        run: |
+          cd /w/sdks; sha256sum -c SHA256SUMS; cd "$GITHUB_WORKSPACE"
+          toolchain/linux/install-sdk.sh "/w/sdks/${{ matrix.sdk }}-linux-x86_64.artifactbundle.tar.gz"; swift sdk list
+      - name: The end-to-end packages
+        run: SDK=${{ matrix.sdk }} WASMKIT=$(command -v wasmkit) tests/e2e/run.sh
+      - name: The 64-bit Int
+        if: ${{ endsWith(matrix.sdk, '-int64') && !cancelled() }}
+        run: tests/int64/run.sh
+  release:
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' && inputs.release != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: linux-sdks, path: sdks }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ inputs.release }}" }
+        run: |
+          case "$TAG" in linux-[0-9]*) ;; *) echo "::error::release must look like linux-1"; exit 1;; esac
+          { echo "The Objective-C runtime Swift SDK for Linux x86_64 hosts, and its variant with a 64-bit Int. For macOS, see the v releases."; echo; echo '```'; cat sdks/SHA256SUMS; echo '```'; } > notes.md
+          gh release create "$TAG" sdks/*.tar.gz sdks/SHA256SUMS --target "$GITHUB_SHA" --latest=false --title "$TAG: Swift 6.4.4 for Linux hosts" --notes-file notes.md

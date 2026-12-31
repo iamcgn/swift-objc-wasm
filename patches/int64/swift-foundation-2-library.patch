@@ -1,0 +1,37 @@
+diff --git a/Sources/FoundationEssentials/Data/Representations/DataStorage.swift b/Sources/FoundationEssentials/Data/Representations/DataStorage.swift
+index e0eb7e8..a469cd5 100644
+--- a/Sources/FoundationEssentials/Data/Representations/DataStorage.swift
++++ b/Sources/FoundationEssentials/Data/Representations/DataStorage.swift
+@@ -80,7 +80,7 @@ internal final class __DataStorage : @unchecked Sendable {
+         var dest = dest_
+         var source = source_
+         var num = num_
+-        if __DataStorage.vmOpsThreshold <= num && ((unsafeBitCast(source, to: Int.self) | Int(bitPattern: dest)) & (Platform.pageSize - 1)) == 0 {
++        if __DataStorage.vmOpsThreshold <= num && ((Int(bitPattern: source) | Int(bitPattern: dest)) & (Platform.pageSize - 1)) == 0 {
+             let pages = Platform.roundDownToMultipleOfPageSize(num)
+             Platform.copyMemoryPages(source!, dest, pages)
+             source = source!.advanced(by: pages)
+diff --git a/Sources/FoundationEssentials/Predicate/KeyPath+Inspection.swift b/Sources/FoundationEssentials/Predicate/KeyPath+Inspection.swift
+index f0d2049..d5fb441 100644
+--- a/Sources/FoundationEssentials/Predicate/KeyPath+Inspection.swift
++++ b/Sources/FoundationEssentials/Predicate/KeyPath+Inspection.swift
+@@ -48,7 +48,7 @@ extension UInt32 {
+ }
+ 
+ extension AnyKeyPath {
+-    private static var WORD_SIZE: Int { MemoryLayout<Int>.size }
++    private static var WORD_SIZE: Int { MemoryLayout<UnsafeRawPointer>.size }
+     
+     func _validateForPredicateUsage() {
+         var ptr = unsafeBitCast(self, to: UnsafeRawPointer.self)
+@@ -73,8 +73,8 @@ extension AnyKeyPath {
+             }
+             if firstComponentHeader._keyPathComponentHeader_computedHasArguments {
+                 // TODO: Ensure KeyPath only contains generic arguments and not subscript arguments (https://github.com/swiftlang/swift-foundation/issues/1482)
+-                let capturesSize = ptr.advanced(by: Self.WORD_SIZE * componentWords).load(as: UInt.self)
+-                componentWords += 2 + (Int(capturesSize) / Self.WORD_SIZE)
++                let capturesSize = Int(bitPattern: ptr.advanced(by: Self.WORD_SIZE * componentWords).load(as: UnsafeRawPointer?.self))
++                componentWords += 2 + (capturesSize / Self.WORD_SIZE)
+             }
+             if header._keyPathHeader_bufferSize > (Self.WORD_SIZE * componentWords) {
+                 fatalError("Predicate does not support keypaths with multiple components")
