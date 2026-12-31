@@ -1,6 +1,6 @@
 # Bring $S/<repo> to the release tag plus int64/patches/<repo>-*.patch, rewriting only the files
 # that differ from what the tree has, so an incremental build stays one.
-for repo in swift llvm-project wasi-libc swift-corelibs-foundation swift-foundation swift-foundation-icu; do
+for repo in ${REPOS:-swift llvm-project wasi-libc swift-corelibs-foundation swift-foundation swift-foundation-icu}; do
   ls "$HERE"/patches/$repo-*.patch >/dev/null 2>&1 || continue
   [ "$repo" = swift ] || case " $(ls $S) " in *) [ -d "$S/$repo" ] || continue;; esac
   cd "$S/$repo"

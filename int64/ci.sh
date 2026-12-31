@@ -15,7 +15,7 @@ if [ -n "${GH_TOKEN:-}" ]; then git config --global http.https://github.com/.ext
 rc=0
 for step in $STEPS; do
   echo "::group::$step ($(left)s left)"
-  ( set -eo pipefail; source "$HERE/steps/$step.sh" ) 2>&1 | tee /w/logs/$step.log | tail -c 60000 | tail -n 400
+  ( set -eo pipefail; source "$HERE/steps/$step.sh" ) 2>&1 | tee /w/logs/$step.log | tail -c 60000 | tail -n 700
   rc=${PIPESTATUS[0]}
   echo "::endgroup::"
   echo "== $step: $rc ($(left)s left)"
