@@ -11,4 +11,4 @@ done
 ls -l $W/*.wasm; cd $W; node ${OLDPWD}/run.mjs embedded32.wasm embedded64.wasm
 echo "== in browsers"; mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright >/dev/null 2>&1
 npx playwright install --with-deps chromium firefox webkit > pw.log 2>&1 || tail -3 pw.log
-node "$HERE_PROBE/browsers.mjs" /tmp/pw $W/embedded32.wasm $W/embedded64.wasm
+HOME=/root node "$HERE_PROBE/browsers.mjs" /tmp/pw $W/embedded32.wasm $W/embedded64.wasm
