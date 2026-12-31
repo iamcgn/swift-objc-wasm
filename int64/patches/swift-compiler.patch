@@ -450,6 +450,36 @@ index d921ef8d..a0c3b19d 100644
    // Bridge intrusively reference counted smart pointers
    auto bridged = maybeBridgeSmartPtr(nativeType);
    if (bridged.isValid())
+diff --git a/lib/SILOptimizer/SILCombiner/SILCombinerApplyVisitors.cpp b/lib/SILOptimizer/SILCombiner/SILCombinerApplyVisitors.cpp
+index 65d2704f..32b04383 100644
+--- a/lib/SILOptimizer/SILCombiner/SILCombinerApplyVisitors.cpp
++++ b/lib/SILOptimizer/SILCombiner/SILCombinerApplyVisitors.cpp
+@@ -486,8 +486,23 @@ bool swift::tryOptimizeKeypathOffsetOf(ApplyInst *AI,
+       return false;
+ 
+     // Convert the projected address back to an optional integer.
+-    SILValue offset = Builder.createUncheckedReinterpretCast(
+-        loc, offsetPtr, SILType::getPrimitiveObjectType(builtinIntTy));
++    SILValue offset;
++    SILType builtinIntSILTy = SILType::getPrimitiveObjectType(builtinIntTy);
++    auto &ctx = Builder.getASTContext();
++    unsigned pointerWidth = ctx.LangOpts.Target.isArch32Bit() ? 32 : 64;
++    auto intWidth = cast<BuiltinIntegerType>(builtinIntTy)->getWidth();
++    if (intWidth.isFixedWidth() && intWidth.getFixedWidth() > pointerWidth) {
++      // Swift's Int can be wider than a pointer.
++      offset = Builder.createUncheckedReinterpretCast(
++          loc, offsetPtr, SILType::getBuiltinIntegerType(pointerWidth, ctx));
++      std::string name = "zextOrBitCast_Int" + std::to_string(pointerWidth) +
++                         "_Int" + std::to_string(intWidth.getFixedWidth());
++      offset = Builder.createBuiltin(loc, ctx.getIdentifier(name),
++                                     builtinIntSILTy, {}, {offset});
++    } else {
++      offset = Builder.createUncheckedReinterpretCast(loc, offsetPtr,
++                                                      builtinIntSILTy);
++    }
+     SILValue offsetInt = Builder.createStruct(loc, intType, { offset });
+     result = Builder.createOptionalSome(loc, offsetInt, AI->getType());
+   } else {
 diff --git a/lib/Sema/LiteralExpressionFolding.cpp b/lib/Sema/LiteralExpressionFolding.cpp
 index 38aeac88..9d98d309 100644
 --- a/lib/Sema/LiteralExpressionFolding.cpp
