@@ -1,0 +1,19 @@
+name: 64-bit Int probes
+# Small questions put to the released 6.4.4 compiler: what wasm64 can do today, and how fast.
+on:
+  push:
+    branches: ['claude/int64*']
+    paths: ['int64/probe/**', '.github/workflows/int64-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: { image: 'swift:6.4.4' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: bash int64/probe/probe.sh

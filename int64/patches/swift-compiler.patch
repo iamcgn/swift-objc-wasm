@@ -269,6 +269,73 @@ index 56a96194..d9309e64 100644
    if (t->isForeignReferenceType()) {
      if (auto rd = getBridgedSmartPtr(pattern)) {
        return cast<TypeDecl>(
+diff --git a/lib/SIL/IR/SILFunctionType.cpp b/lib/SIL/IR/SILFunctionType.cpp
+index ba9568a9..6effde06 100644
+--- a/lib/SIL/IR/SILFunctionType.cpp
++++ b/lib/SIL/IR/SILFunctionType.cpp
+@@ -5252,6 +5252,50 @@ getAbstractionPatternForConstant(TypeConverter &converter, ASTContext &ctx,
+   return AbstractionPattern(fnType);
+ }
+ 
++/// With 64-bit Int on a 32-bit target, a function written in Swift for C to
++/// call (@_cdecl) has no C declaration to say which of its Ints are C's
++/// pointer-sized integers. One whose type was written as a typealias imported
++/// from a 32-bit C typedef is, so it is passed as Int32 or UInt32; a plain Int
++/// is C's long long.
++static CanType narrowCWord(ASTContext &ctx, CanType lowered, Type written) {
++  if (!lowered->isInt() && !lowered->isUInt())
++    return lowered;
++  while (auto *alias = dyn_cast_or_null<TypeAliasType>(written.getPointer())) {
++    if (auto *typedefDecl = dyn_cast_or_null<clang::TypedefNameDecl>(
++            alias->getDecl()->getClangDecl())) {
++      auto type = typedefDecl->getUnderlyingType();
++      if (type->isIntegerType() &&
++          typedefDecl->getASTContext().getTypeSize(type) == 32) {
++        auto *decl = type->isSignedIntegerType() ? ctx.getInt32Decl()
++                                                 : ctx.getUInt32Decl();
++        return decl->getDeclaredInterfaceType()->getCanonicalType();
++      }
++    }
++    written = alias->getSinglyDesugaredType();
++  }
++  return lowered;
++}
++
++static CanAnyFunctionType narrowCDeclWords(ASTContext &ctx, ValueDecl *decl,
++                                           CanAnyFunctionType type) {
++  auto *func = dyn_cast<FuncDecl>(decl);
++  if (!func || func->hasClangNode() ||
++      func->getParameters()->size() != type.getParams().size())
++    return type;
++  SmallVector<AnyFunctionType::Param, 8> params;
++  for (unsigned i : indices(type.getParams())) {
++    auto param = type.getParams()[i];
++    params.push_back(param.withType(
++        narrowCWord(ctx, param.getPlainType()->getCanonicalType(),
++                    func->getParameters()->get(i)->getInterfaceType())));
++  }
++  auto result = narrowCWord(ctx, type.getResult(),
++                            func->getResultInterfaceType());
++  return CanAnyFunctionType::get(type.getOptGenericSignature(),
++                                 llvm::ArrayRef(params), result,
++                                 type->getExtInfo());
++}
++
+ TypeConverter::LoweredFormalTypes
+ TypeConverter::getLoweredFormalTypes(SILDeclRef constant,
+                                      CanAnyFunctionType fnType) {
+@@ -5274,6 +5318,11 @@ TypeConverter::getLoweredFormalTypes(SILDeclRef constant,
+   if (numParameterLists == 1) {
+     auto bridgedFnType =
+         getBridgedFunctionType(bridgingFnPattern, fnType, bridging, rep);
++    if (Context.LangOpts.hasFeature(Feature::WideInt) &&
++        rep == SILFunctionTypeRepresentation::CFunctionPointer &&
++        constant.hasDecl())
++      bridgedFnType = narrowCDeclWords(Context, constant.getDecl(),
++                                       bridgedFnType);
+     bridgingFnPattern.rewriteType(bridgingFnPattern.getGenericSignature(),
+                                   bridgedFnType);
+     return { bridgingFnPattern, bridgedFnType };
 diff --git a/lib/SILGen/SILGenBridging.cpp b/lib/SILGen/SILGenBridging.cpp
 index d921ef8d..a0c3b19d 100644
 --- a/lib/SILGen/SILGenBridging.cpp
