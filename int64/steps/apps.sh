@@ -13,8 +13,9 @@ cat > $X/toolset.json <<J
 J
 echo "{\"artifacts\":{\"$N\":{\"type\":\"swiftSDK\",\"version\":\"0.0.1\",\"variants\":[{\"path\":\"$N/wasm32-unknown-wasip1/swift-sdk.json\"}]}},\"schemaVersion\":\"1.0\"}" > $O/info.json
 export GIT_CONFIG_GLOBAL=/w/anonymous.gitconfig; touch $GIT_CONFIG_GLOBAL   # the packages are public; the loop keeps the job token
+for t in /usr/bin/*; do [ -e /w/fake/$(basename $t) ] || ln -s $t /w/fake/; done
 W=/w/web; mkdir -p $W; cd $W
 [ -d swiftui-web ] && { git -C swiftui-web fetch -q --depth 1 origin claude/int64; git -C swiftui-web reset -q --hard FETCH_HEAD; } || git clone -q --depth 1 -b claude/int64 https://github.com/iamcgn/swiftui-web
 [ -d easycrypto/app ] || { mkdir -p easycrypto; git clone -q https://github.com/mehrankmlf/EasyCrypto easycrypto/app; git -C easycrypto/app checkout -q befca355402723af02d7ba250edc37c85b3dcf72; ln -s ../swiftui-web easycrypto/web; }
 cp "$HERE/easycrypto/Package.swift" easycrypto/
-for p in ${APPS:-easycrypto}; do echo "=== $p"; ( cd $p; timeout 1500 swift build --swift-sdk $N -c debug --keep-going > /w/logs/apps.txt 2>&1 || timeout 1500 swift build --swift-sdk $N -c debug > /w/logs/apps.txt 2>&1 ); tail -4 /w/logs/apps.txt | cut -c1-300; grep -E "error:|warning: unre|Assertion" /w/logs/apps.txt | grep -v '^ .*|' | cut -c1-420 | awk '!s[$0]++' | head -300; done
+for p in ${APPS:-easycrypto}; do echo "=== $p"; ( cd $p; timeout 1500 swift build --build-system native --swift-sdk $N -c debug --keep-going > /w/logs/apps.txt 2>&1 || timeout 1500 swift build --build-system native --swift-sdk $N -c debug > /w/logs/apps.txt 2>&1 ); tail -4 /w/logs/apps.txt | cut -c1-300; grep -E "error:|warning: unre|Assertion" /w/logs/apps.txt | grep -v '^ .*|' | cut -c1-420 | awk '!s[$0]++' | head -300; done
