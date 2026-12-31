@@ -75,6 +75,19 @@ index 3c89c0e2..558c0d71 100644
  
  /// Return the human-readable full name of the mangled function name passed in.
  /// func _getMangledTypeName(_ mangledName: UnsafePointer<UInt8>,
+diff --git a/stdlib/public/CommandLineSupport/CommandLine.cpp b/stdlib/public/CommandLineSupport/CommandLine.cpp
+index 4056e7e7..bf674460 100644
+--- a/stdlib/public/CommandLineSupport/CommandLine.cpp
++++ b/stdlib/public/CommandLineSupport/CommandLine.cpp
+@@ -574,7 +574,7 @@ SWIFT_CC(swift) SWIFT_RUNTIME_STDLIB_INTERNAL
+ void _swift_stdlib_withExecutablePath(
+   void SWIFT_CC(swift) (* body)(
+     const ExecutablePath::value_type *path,
+-    size_t count,
++    __swift_int_t count,
+     SWIFT_CONTEXT void *context
+   ),
+   void *bodyContext
 diff --git a/stdlib/public/Concurrency/AsyncStream.cpp b/stdlib/public/Concurrency/AsyncStream.cpp
 index 57031e53..8beb964d 100644
 --- a/stdlib/public/Concurrency/AsyncStream.cpp
@@ -1393,6 +1406,25 @@ index 25600abd..07c0da8a 100644
    genericContext: UnsafeRawPointer?,
    genericArguments: UnsafeRawPointer?)
    -> Any.Type?
+diff --git a/stdlib/public/core/ReflectionMirror.swift b/stdlib/public/core/ReflectionMirror.swift
+index 585d6da6..df6d0713 100644
+--- a/stdlib/public/core/ReflectionMirror.swift
++++ b/stdlib/public/core/ReflectionMirror.swift
+@@ -361,12 +361,12 @@ public func _forEachFieldWithKeyPath<Root>(
+       if unsafe field.isVar { return WritableKeyPath<Root, Leaf>.self }
+       return KeyPath<Root, Leaf>.self
+     }
+-    let resultSize = MemoryLayout<Int32>.size + MemoryLayout<Int>.size
++    let resultSize = MemoryLayout<Int32>.size + MemoryLayout<_PointerInt>.size
+     let partialKeyPath = unsafe _openExistential(childType, do: keyPathType)
+        ._create(capacityInBytes: resultSize) {
+       var destBuilder = unsafe KeyPathBuffer.Builder($0)
+       unsafe destBuilder.pushHeader(KeyPathBuffer.Header(
+-        size: resultSize - MemoryLayout<Int>.size,
++        size: resultSize - MemoryLayout<_PointerInt>.size,
+         trivial: true,
+         hasReferencePrefix: false,
+         isSingleComponent: true
 diff --git a/stdlib/public/core/SIMDFloatConcreteOperations.swift.gyb b/stdlib/public/core/SIMDFloatConcreteOperations.swift.gyb
 index 6d2acd2b..848dd3b4 100644
 --- a/stdlib/public/core/SIMDFloatConcreteOperations.swift.gyb
@@ -1907,3 +1939,110 @@ index b2dcc406..c25819ae 100644
  };
  
  static swift::_SwiftHashingParameters initializeHashingParameters() {
+diff --git a/stdlib/public/stubs/Unicode/UnicodeData.cpp b/stdlib/public/stubs/Unicode/UnicodeData.cpp
+index 71a1f645..9eaf27b1 100644
+--- a/stdlib/public/stubs/Unicode/UnicodeData.cpp
++++ b/stdlib/public/stubs/Unicode/UnicodeData.cpp
+@@ -48,12 +48,12 @@ static __swift_uint32_t hash(__swift_uint32_t scalar, __swift_uint32_t level,
+ 
+ // This implementation is based on the minimal perfect hashing strategy found
+ // here: https://arxiv.org/pdf/1702.03154.pdf
+-__swift_intptr_t _swift_stdlib_getMphIdx(__swift_uint32_t scalar,
+-                                         __swift_intptr_t levels,
++__swift_int_t _swift_stdlib_getMphIdx(__swift_uint32_t scalar,
++                                         __swift_int_t levels,
+                                          const __swift_uint64_t * const *keys,
+                                          const __swift_uint16_t * const *ranks,
+                                          const __swift_uint16_t * const sizes) {
+-  __swift_intptr_t resultIdx = 0;
++  __swift_int_t resultIdx = 0;
+ 
+   // Here, levels represent the numbers of bit arrays used for this hash table.
+   for (int i = 0; i != levels; i += 1) {
+@@ -129,7 +129,7 @@ __swift_intptr_t _swift_stdlib_getMphIdx(__swift_uint32_t scalar,
+ // be the number of bits turned on in the first uint64, which in this case is
+ // also 0. The third uint64's rank is 0x30 meaning there were 48 bits turned on
+ // from the first uint64 through the second uint64.
+-__swift_intptr_t _swift_stdlib_getScalarBitArrayIdx(__swift_uint32_t scalar,
++__swift_int_t _swift_stdlib_getScalarBitArrayIdx(__swift_uint32_t scalar,
+                                               const __swift_uint64_t *bitArrays,
+                                               const __swift_uint16_t *ranks) {
+   // Chunk size indicates the number of scalars in a singular bit in our quick
+diff --git a/stdlib/public/stubs/Unicode/UnicodeData.h b/stdlib/public/stubs/Unicode/UnicodeData.h
+index e9c317f1..a5cb1c90 100644
+--- a/stdlib/public/stubs/Unicode/UnicodeData.h
++++ b/stdlib/public/stubs/Unicode/UnicodeData.h
+@@ -26,14 +26,14 @@ extern "C" {
+ //===----------------------------------------------------------------------===//
+ 
+ SWIFT_RUNTIME_STDLIB_INTERNAL
+-__swift_intptr_t _swift_stdlib_getMphIdx(__swift_uint32_t scalar,
+-                                         __swift_intptr_t levels,
++__swift_int_t _swift_stdlib_getMphIdx(__swift_uint32_t scalar,
++                                         __swift_int_t levels,
+                                          const __swift_uint64_t * const *keys,
+                                          const __swift_uint16_t * const *ranks,
+                                          const __swift_uint16_t * const sizes);
+ 
+ SWIFT_RUNTIME_STDLIB_INTERNAL
+-__swift_intptr_t _swift_stdlib_getScalarBitArrayIdx(__swift_uint32_t scalar,
++__swift_int_t _swift_stdlib_getScalarBitArrayIdx(__swift_uint32_t scalar,
+                                               const __swift_uint64_t *bitArrays,
+                                               const __swift_uint16_t *ranks);
+ 
+diff --git a/stdlib/public/stubs/Unicode/UnicodeNormalization.cpp b/stdlib/public/stubs/Unicode/UnicodeNormalization.cpp
+index bff4f0b1..70622ffb 100644
+--- a/stdlib/public/stubs/Unicode/UnicodeNormalization.cpp
++++ b/stdlib/public/stubs/Unicode/UnicodeNormalization.cpp
+@@ -65,7 +65,7 @@ __swift_uint32_t _swift_stdlib_getDecompositionEntry(__swift_uint32_t scalar) {
+   swift::swift_abortDisabledUnicodeSupport();
+ #else
+   auto levelCount = NFD_DECOMP_LEVEL_COUNT;
+-  __swift_intptr_t decompIdx = _swift_stdlib_getMphIdx(scalar, levelCount,
++  __swift_int_t decompIdx = _swift_stdlib_getMphIdx(scalar, levelCount,
+                                                   _swift_stdlib_nfd_decomp_keys,
+                                                   _swift_stdlib_nfd_decomp_ranks,
+                                                   _swift_stdlib_nfd_decomp_sizes);
+@@ -81,7 +81,7 @@ __swift_uint32_t _swift_stdlib_getComposition(__swift_uint32_t x,
+   swift::swift_abortDisabledUnicodeSupport();
+ #else
+   auto levelCount = NFC_COMP_LEVEL_COUNT;
+-  __swift_intptr_t compIdx = _swift_stdlib_getMphIdx(y, levelCount,
++  __swift_int_t compIdx = _swift_stdlib_getMphIdx(y, levelCount,
+                                                   _swift_stdlib_nfc_comp_keys,
+                                                   _swift_stdlib_nfc_comp_ranks,
+                                                   _swift_stdlib_nfc_comp_sizes);
+diff --git a/stdlib/public/stubs/Unicode/UnicodeScalarProps.cpp b/stdlib/public/stubs/Unicode/UnicodeScalarProps.cpp
+index 137f1c8f..7e56038d 100644
+--- a/stdlib/public/stubs/Unicode/UnicodeScalarProps.cpp
++++ b/stdlib/public/stubs/Unicode/UnicodeScalarProps.cpp
+@@ -134,7 +134,7 @@ double _swift_stdlib_getNumericValue(__swift_uint32_t scalar) {
+   swift::swift_abortDisabledUnicodeSupport();
+ #else
+   auto levelCount = NUMERIC_VALUES_LEVEL_COUNT;
+-  __swift_intptr_t scalarIdx = _swift_stdlib_getMphIdx(scalar, levelCount,
++  __swift_int_t scalarIdx = _swift_stdlib_getMphIdx(scalar, levelCount,
+                                                   _swift_stdlib_numeric_values_keys,
+                                                   _swift_stdlib_numeric_values_ranks,
+                                                   _swift_stdlib_numeric_values_sizes);
+@@ -211,7 +211,7 @@ __swift_int32_t _swift_stdlib_getMapping(__swift_uint32_t scalar,
+ SWIFT_RUNTIME_STDLIB_INTERNAL
+ const __swift_uint8_t *_swift_stdlib_getSpecialMapping(__swift_uint32_t scalar,
+                                                        __swift_uint8_t mapping,
+-                                                     __swift_intptr_t *length) {
++                                                     __swift_int_t *length) {
+ #if !SWIFT_STDLIB_ENABLE_UNICODE_DATA
+   swift::swift_abortDisabledUnicodeSupport();
+ #else
+@@ -253,9 +253,9 @@ const __swift_uint8_t *_swift_stdlib_getSpecialMapping(__swift_uint32_t scalar,
+ }
+ 
+ SWIFT_RUNTIME_STDLIB_INTERNAL
+-__swift_intptr_t _swift_stdlib_getScalarName(__swift_uint32_t scalar,
++__swift_int_t _swift_stdlib_getScalarName(__swift_uint32_t scalar,
+                                              __swift_uint8_t *buffer,
+-                                             __swift_intptr_t capacity) {
++                                             __swift_int_t capacity) {
+ #if !SWIFT_STDLIB_ENABLE_UNICODE_DATA
+   swift::swift_abortDisabledUnicodeSupport();
+ #else

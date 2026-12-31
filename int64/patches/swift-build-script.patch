@@ -12,7 +12,7 @@ index a29cdfe4..03beb5dd 100644
                              is_enabled=self.args.build_wasistdlib)
          builder.add_product(products.SwiftFoundationTests,
 diff --git a/utils/swift_build_support/swift_build_support/products/wasistdlib.py b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
-index b99b56f1..4b2b611c 100644
+index b99b56f1..d718718a 100644
 --- a/utils/swift_build_support/swift_build_support/products/wasistdlib.py
 +++ b/utils/swift_build_support/swift_build_support/products/wasistdlib.py
 @@ -41,6 +41,9 @@ class WASIStdlib(cmake_product.CMakeProduct):
@@ -25,7 +25,15 @@ index b99b56f1..4b2b611c 100644
          self._build(host_target, 'wasm32-wasip1', 'wasip1-wasm32')
  
      def _build(self, host_target, target_triple, short_triple):
-@@ -179,9 +182,17 @@ class WASIStdlib(cmake_product.CMakeProduct):
+@@ -167,7 +170,6 @@ class WASIStdlib(cmake_product.CMakeProduct):
+         self.cmake_options.define(
+             'SWIFT_STDLIB_COMPACT_ABSOLUTE_FUNCTION_POINTER:BOOL', 'TRUE')
+         self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_CONCURRENCY:BOOL', 'TRUE')
+-        self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_DISTRIBUTED:BOOL', 'TRUE')
+         self.cmake_options.define(
+             'SWIFT_ENABLE_EXPERIMENTAL_STRING_PROCESSING:BOOL', 'TRUE')
+         self.cmake_options.define('SWIFT_PATH_TO_STRING_PROCESSING_SOURCE:PATH',
+@@ -179,9 +181,20 @@ class WASIStdlib(cmake_product.CMakeProduct):
          self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_OBSERVATION:BOOL', 'TRUE')
          self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_DIFFERENTIABLE_PROGRAMMING', 'TRUE')
  
@@ -36,6 +44,9 @@ index b99b56f1..4b2b611c 100644
          self.cmake_options.define(
 -            'SWIFT_SHOULD_BUILD_EMBEDDED_STDLIB_CROSS_COMPILING', 'TRUE')
 +            'SWIFT_SHOULD_BUILD_EMBEDDED_STDLIB_CROSS_COMPILING', embedded)
++        # The distributed-actor entry points still pass lengths as C's size_t.
++        self.cmake_options.define('SWIFT_ENABLE_EXPERIMENTAL_DISTRIBUTED:BOOL',
++                                  'FALSE' if wide else 'TRUE')
 +        if wide:
 +            self.cmake_options.define('SWIFT_STDLIB_WIDE_INT:BOOL', 'TRUE')
 +            self.cmake_options.define('SWIFT_STDLIB_EXTRA_C_COMPILE_FLAGS:STRING',
