@@ -152,6 +152,19 @@ index 57031e53..310002bd 100644
    size_t words = sizeof(Mutex) / sizeof(void *);
    if (words < 1) { return 1; }
    return words;
+diff --git a/stdlib/public/Concurrency/CooperativeExecutor.swift b/stdlib/public/Concurrency/CooperativeExecutor.swift
+index 60703742..68930411 100644
+--- a/stdlib/public/Concurrency/CooperativeExecutor.swift
++++ b/stdlib/public/Concurrency/CooperativeExecutor.swift
+@@ -20,7 +20,7 @@ import Swift
+ @available(StdlibDeploymentTarget 6.3, *)
+ extension ExecutorJob {
+   fileprivate var cooperativeExecutorTimestampIsIndirect: Bool {
+-    return MemoryLayout<(Int, Int)>.size
++    return MemoryLayout<(_PointerInt, _PointerInt)>.size
+       < MemoryLayout<CooperativeExecutor.Timestamp>.size
+   }
+ 
 diff --git a/stdlib/public/Concurrency/Executor.swift b/stdlib/public/Concurrency/Executor.swift
 index 54a35c01..477347b6 100644
 --- a/stdlib/public/Concurrency/Executor.swift
