@@ -704,4 +704,32 @@ patch("swift-driver/Utilities/build-script-helper.py", [
 """, "libobjc-wasm: the pinned SDK for the CMake builds too"),
 ])
 
+# 0011: on wasm, an enum whose explosion is too wide for an outlined copy or consume helper is
+# copied and consumed inline instead. Outlined, the helper takes every exploded value as a
+# parameter, and WebAssembly engines refuse a function with more than 1,000 (Mlem's
+# MlemMiddleware made helpers of 1,721 and 1,011, and the browser would not load the module).
+GEN_ENUM = os.path.join(root, "swift/lib/IRGen/GenEnum.cpp")
+s = open(GEN_ENUM).read()
+if "tooWideToOutlineOnWasm" in s:
+    print("already patched swift/lib/IRGen/GenEnum.cpp")
+else:
+    using = "using namespace swift;\nusing namespace irgen;\n"
+    local = "        if (loweredType.hasLocalArchetype()) {\n"
+    if using not in s:
+        sys.exit("swift/lib/IRGen/GenEnum.cpp: anchor not found: " + using)
+    if s.count(local) != 4:
+        sys.exit(f"swift/lib/IRGen/GenEnum.cpp: expected 4 copy/consume anchors, found {s.count(local)}")
+    s = s.replace(using, using + """
+// libobjc-wasm: whether an outlined copy or consume of a loadable enum this many
+// values wide would take more parameters than WebAssembly engines accept (the
+// limit is 1,000, and a consume helper also takes metadata). Such an enum is
+// copied and consumed inline on wasm, as one with a local archetype always is.
+static bool tooWideToOutlineOnWasm(IRGenModule &IGM, unsigned explosionSize) {
+  return IGM.Triple.isOSBinFormatWasm() && explosionSize > 900;
+}
+""", 1)
+    s = s.replace(local, "        if (loweredType.hasLocalArchetype() ||\n            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {\n")
+    open(GEN_ENUM, "w").write(s)
+    print("patched swift/lib/IRGen/GenEnum.cpp")
+
 print("done")

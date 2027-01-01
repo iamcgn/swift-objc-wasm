@@ -1,0 +1,71 @@
+From 10daae0aaecbbbc4cd854c17bcedbad62a00f086 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 22:26:28 +0000
+Subject: [PATCH] irgen wasm inline wide enum copies
+
+---
+ lib/IRGen/GenEnum.cpp | 20 ++++++++++++++++----
+ 1 file changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/lib/IRGen/GenEnum.cpp b/lib/IRGen/GenEnum.cpp
+index f6a0110..1d348c0 100644
+--- a/lib/IRGen/GenEnum.cpp
++++ b/lib/IRGen/GenEnum.cpp
+@@ -141,6 +141,14 @@
+ using namespace swift;
+ using namespace irgen;
+ 
++// libobjc-wasm: whether an outlined copy or consume of a loadable enum this many
++// values wide would take more parameters than WebAssembly engines accept (the
++// limit is 1,000, and a consume helper also takes metadata). Such an enum is
++// copied and consumed inline on wasm, as one with a local archetype always is.
++static bool tooWideToOutlineOnWasm(IRGenModule &IGM, unsigned explosionSize) {
++  return IGM.Triple.isOSBinFormatWasm() && explosionSize > 900;
++}
++
+ static llvm::Constant *emitEnumLayoutFlags(IRGenModule &IGM, bool isVWTMutable){
+   // For now, we always use the Swift 5 algorithm.
+   auto flags = EnumLayoutFlags::Swift5Algorithm;
+@@ -2779,7 +2787,8 @@ namespace {
+         llvm_unreachable("ABI-inaccessible type cannot be loadable");
+ 
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
+           EnumPayload payload;
+           llvm::Value *extraTag;
+           std::tie(payload, extraTag) =
+@@ -2860,7 +2869,8 @@ namespace {
+         llvm_unreachable("ABI-inaccessible type cannot be loadable");
+ 
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
+           EnumPayload payload;
+           llvm::Value *extraTag;
+           std::tie(payload, extraTag) =
+@@ -4834,7 +4844,8 @@ namespace {
+ 
+       case BitwiseTakable:
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
+           auto parts = destructureAndTagLoadableEnum(IGF, src);
+ 
+           forNontrivialPayloads(
+@@ -4907,7 +4918,8 @@ namespace {
+ 
+       case BitwiseTakable:
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
+           auto parts = destructureAndTagLoadableEnum(IGF, src);
+ 
+           forNontrivialPayloads(
+-- 
+2.43.0
+
