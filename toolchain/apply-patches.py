@@ -732,4 +732,51 @@ static bool tooWideToOutlineOnWasm(IRGenModule &IGM, unsigned explosionSize) {
     open(GEN_ENUM, "w").write(s)
     print("patched swift/lib/IRGen/GenEnum.cpp")
 
+# 0011, part two: the inline copy never filled the copy's explosion (the local-archetype path it
+# reuses left it empty), so a caller that took the copy read past its end and the compiler
+# crashed (tests/e2e/WideEnumCopies). A loadable enum's copy is its own values with the payload
+# retained, so the source values go on as the copy.
+s = open(GEN_ENUM).read()
+FORWARD = """          // libobjc-wasm: the copy is the same values, with the payload retained.
+          Explosion srcValues;
+          {
+            auto values = src.claim(getExplosionSize());
+            srcValues.add(values);
+            dest.add(values);
+          }
+"""
+if "libobjc-wasm: the copy is the same values" in s:
+    print("already forwarded the inline copies in swift/lib/IRGen/GenEnum.cpp")
+else:
+    single = """          EnumPayload payload;
+          llvm::Value *extraTag;
+          std::tie(payload, extraTag) =
+              getPayloadAndExtraTagFromExplosion(IGF, src);
+          llvm::BasicBlock *endBB =
+              testFixedEnumContainsPayload(IGF, payload, extraTag);
+
+          if (PayloadBitCount > 0) {
+            ConditionalDominanceScope condition(IGF);
+            Explosion payloadValue;
+            Explosion payloadCopy;
+"""
+    multi = """          auto parts = destructureAndTagLoadableEnum(IGF, src);
+
+          forNontrivialPayloads(
+              IGF, parts.tag,
+              [&](unsigned tagIndex, EnumImplStrategy::Element elt) {
+                auto &lti = cast<LoadableTypeInfo>(*elt.ti);
+                Explosion value;
+                projectPayloadValue(IGF, parts.payload, tagIndex, lti, value);
+
+                Explosion tmp;
+"""
+    for anchor in (single, multi):
+        if s.count(anchor) != 1:
+            sys.exit(f"swift/lib/IRGen/GenEnum.cpp: expected one inline copy anchor, found {s.count(anchor)}")
+    s = s.replace(single, FORWARD + single.replace("getPayloadAndExtraTagFromExplosion(IGF, src)", "getPayloadAndExtraTagFromExplosion(IGF, srcValues)"), 1)
+    s = s.replace(multi, FORWARD + multi.replace("destructureAndTagLoadableEnum(IGF, src)", "destructureAndTagLoadableEnum(IGF, srcValues)"), 1)
+    open(GEN_ENUM, "w").write(s)
+    print("forwarded the inline copies in swift/lib/IRGen/GenEnum.cpp")
+
 print("done")
