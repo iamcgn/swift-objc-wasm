@@ -109,6 +109,8 @@ jobs:
         run: |
           cd /w/sdks; sha256sum -c SHA256SUMS; cd "$GITHUB_WORKSPACE"
           toolchain/linux/install-sdk.sh "/w/sdks/${{ matrix.sdk }}-linux-x86_64.artifactbundle.tar.gz"; swift sdk list
+      - name: Python, which counts a module's function parameters
+        run: command -v python3 || { apt-get update -q && apt-get install -y -q --no-install-recommends python3; }
       - name: The end-to-end packages
         run: SDK=${{ matrix.sdk }} WASMKIT=$(command -v wasmkit) tests/e2e/run.sh
       - name: The 64-bit Int
