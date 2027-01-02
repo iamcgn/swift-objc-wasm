@@ -1,0 +1,84 @@
+From 551b099d879ab706da6fbc7c8c8da2e64ec3ce2c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 00:52:52 +0000
+Subject: [PATCH] runtime wasm nserror conformance from its class
+
+---
+ stdlib/public/runtime/ErrorObject.mm | 26 +++++++++++++++++++++-----
+ 1 file changed, 21 insertions(+), 5 deletions(-)
+
+diff --git a/stdlib/public/runtime/ErrorObject.mm b/stdlib/public/runtime/ErrorObject.mm
+index e764efc..6977708 100644
+--- a/stdlib/public/runtime/ErrorObject.mm
++++ b/stdlib/public/runtime/ErrorObject.mm
+@@ -300,7 +300,13 @@ swift::swift_deallocError(SwiftError *error, const Metadata *type) {
+   object_dispose((id)error);
+ }
+ 
+-static const WitnessTable *getNSErrorConformanceToError() {
++static const WitnessTable *getNSErrorConformanceToError(const Metadata *type) {
++#if defined(__wasm__)
++  // libobjc-wasm: no dlsym and no Foundation overlay; the error's own class
++  // (the SDK's NSError or a subclass of it) conforms to Error.
++  if (auto witness = findErrorWitness(type))
++    return witness;
++#endif
+   // CFError and NSError are toll-free-bridged, so we can use either type's
+   // witness table interchangeably. CFError's is potentially slightly more
+   // efficient since it doesn't need to dispatch for an unsubclassed NSCFError.
+@@ -320,7 +326,12 @@ static const WitnessTable *getNSErrorConformanceToError() {
+                                nullptr);
+ }
+ 
+-static const HashableWitnessTable *getNSErrorConformanceToHashable() {
++static const HashableWitnessTable *getNSErrorConformanceToHashable(const Metadata *type) {
++#if defined(__wasm__)
++  // libobjc-wasm: no dlsym and no ObjectiveC overlay conformance to look up.
++  return reinterpret_cast<const HashableWitnessTable *>(
++      swift_conformsToProtocolCommon(type, &HashableProtocolDescriptor));
++#endif
+   auto *conformance = SWIFT_LAZY_CONSTANT(
+     reinterpret_cast<const ProtocolConformanceDescriptor *>(
+       dlsym(RTLD_DEFAULT,
+@@ -350,14 +361,19 @@ const Metadata *SwiftError::getType() const {
+ 
+ const WitnessTable *SwiftError::getErrorConformance() const {
+   if (isPureNSError()) {
+-    return getNSErrorConformanceToError();
++    return getNSErrorConformanceToError(getType());
+   }
+   return errorConformance;
+ }
+ 
+ const Metadata *SwiftError::getHashableBaseType() const {
+   if (isPureNSError()) {
++#if defined(__wasm__)
++    // libobjc-wasm: the SDK's NSError need not be the class named NSError.
++    return findHashableBaseType(getType());
++#else
+     return getNSErrorMetadata();
++#endif
+   }
+   if (auto type = hashableBaseType.load(std::memory_order_acquire)) {
+     if (reinterpret_cast<uintptr_t>(type) == 1) {
+@@ -377,7 +393,7 @@ const Metadata *SwiftError::getHashableBaseType() const {
+ 
+ const HashableWitnessTable *SwiftError::getHashableConformance() const {
+   if (isPureNSError()) {
+-    return getNSErrorConformanceToHashable();
++    return getNSErrorConformanceToHashable(getType());
+   }
+   if (auto wt = hashableConformance.load(std::memory_order_acquire)) {
+     if (reinterpret_cast<uintptr_t>(wt) == 1) {
+@@ -419,7 +435,7 @@ swift::swift_getErrorValue(const SwiftError *errorObject,
+     // Return a pointer to the scratch buffer.
+     *scratch = (void*)errorObject;
+     out->value = (const OpaqueValue *)scratch;
+-    out->errorConformance = getNSErrorConformanceToError();
++    out->errorConformance = getNSErrorConformanceToError(out->type);
+   } else {
+     out->value = errorObject->getValue();
+     out->errorConformance = errorObject->errorConformance;
+-- 
+2.43.0
+
