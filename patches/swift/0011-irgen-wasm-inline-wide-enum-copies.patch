@@ -1,0 +1,92 @@
+From 422e9734c66369d67d38206eae88c2da779346d0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 03:33:39 +0000
+Subject: [PATCH] irgen wasm inline wide enum copies
+
+---
+ lib/IRGen/GenEnum.cpp | 38 ++++++++++++++++++++++++++++++++------
+ 1 file changed, 32 insertions(+), 6 deletions(-)
+
+diff --git a/lib/IRGen/GenEnum.cpp b/lib/IRGen/GenEnum.cpp
+index f6a0110..f045d18 100644
+--- a/lib/IRGen/GenEnum.cpp
++++ b/lib/IRGen/GenEnum.cpp
+@@ -141,6 +141,14 @@
+ using namespace swift;
+ using namespace irgen;
+ 
++// libobjc-wasm: whether an outlined copy or consume of a loadable enum this many
++// values wide would take more parameters than WebAssembly engines accept (the
++// limit is 1,000, and a consume helper also takes metadata). Such an enum is
++// copied and consumed inline on wasm, as one with a local archetype always is.
++static bool tooWideToOutlineOnWasm(IRGenModule &IGM, unsigned explosionSize) {
++  return IGM.Triple.isOSBinFormatWasm() && explosionSize > 900;
++}
++
+ static llvm::Constant *emitEnumLayoutFlags(IRGenModule &IGM, bool isVWTMutable){
+   // For now, we always use the Swift 5 algorithm.
+   auto flags = EnumLayoutFlags::Swift5Algorithm;
+@@ -2779,11 +2787,19 @@ namespace {
+         llvm_unreachable("ABI-inaccessible type cannot be loadable");
+ 
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
++          // libobjc-wasm: the copy is the same values, with the payload retained.
++          Explosion srcValues;
++          {
++            auto values = src.claim(getExplosionSize());
++            srcValues.add(values);
++            dest.add(values);
++          }
+           EnumPayload payload;
+           llvm::Value *extraTag;
+           std::tie(payload, extraTag) =
+-              getPayloadAndExtraTagFromExplosion(IGF, src);
++              getPayloadAndExtraTagFromExplosion(IGF, srcValues);
+           llvm::BasicBlock *endBB =
+               testFixedEnumContainsPayload(IGF, payload, extraTag);
+ 
+@@ -2860,7 +2876,8 @@ namespace {
+         llvm_unreachable("ABI-inaccessible type cannot be loadable");
+ 
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
+           EnumPayload payload;
+           llvm::Value *extraTag;
+           std::tie(payload, extraTag) =
+@@ -4834,8 +4851,16 @@ namespace {
+ 
+       case BitwiseTakable:
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
+-          auto parts = destructureAndTagLoadableEnum(IGF, src);
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
++          // libobjc-wasm: the copy is the same values, with the payload retained.
++          Explosion srcValues;
++          {
++            auto values = src.claim(getExplosionSize());
++            srcValues.add(values);
++            dest.add(values);
++          }
++          auto parts = destructureAndTagLoadableEnum(IGF, srcValues);
+ 
+           forNontrivialPayloads(
+               IGF, parts.tag,
+@@ -4907,7 +4932,8 @@ namespace {
+ 
+       case BitwiseTakable:
+       case Normal: {
+-        if (loweredType.hasLocalArchetype()) {
++        if (loweredType.hasLocalArchetype() ||
++            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {
+           auto parts = destructureAndTagLoadableEnum(IGF, src);
+ 
+           forNontrivialPayloads(
+-- 
+2.43.0
+

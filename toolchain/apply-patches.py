@@ -704,4 +704,79 @@ patch("swift-driver/Utilities/build-script-helper.py", [
 """, "libobjc-wasm: the pinned SDK for the CMake builds too"),
 ])
 
+# 0011: on wasm, an enum whose explosion is too wide for an outlined copy or consume helper is
+# copied and consumed inline instead. Outlined, the helper takes every exploded value as a
+# parameter, and WebAssembly engines refuse a function with more than 1,000 (Mlem's
+# MlemMiddleware made helpers of 1,721 and 1,011, and the browser would not load the module).
+GEN_ENUM = os.path.join(root, "swift/lib/IRGen/GenEnum.cpp")
+s = open(GEN_ENUM).read()
+if "tooWideToOutlineOnWasm" in s:
+    print("already patched swift/lib/IRGen/GenEnum.cpp")
+else:
+    using = "using namespace swift;\nusing namespace irgen;\n"
+    local = "        if (loweredType.hasLocalArchetype()) {\n"
+    if using not in s:
+        sys.exit("swift/lib/IRGen/GenEnum.cpp: anchor not found: " + using)
+    if s.count(local) != 4:
+        sys.exit(f"swift/lib/IRGen/GenEnum.cpp: expected 4 copy/consume anchors, found {s.count(local)}")
+    s = s.replace(using, using + """
+// libobjc-wasm: whether an outlined copy or consume of a loadable enum this many
+// values wide would take more parameters than WebAssembly engines accept (the
+// limit is 1,000, and a consume helper also takes metadata). Such an enum is
+// copied and consumed inline on wasm, as one with a local archetype always is.
+static bool tooWideToOutlineOnWasm(IRGenModule &IGM, unsigned explosionSize) {
+  return IGM.Triple.isOSBinFormatWasm() && explosionSize > 900;
+}
+""", 1)
+    s = s.replace(local, "        if (loweredType.hasLocalArchetype() ||\n            tooWideToOutlineOnWasm(IGM, getExplosionSize())) {\n")
+    open(GEN_ENUM, "w").write(s)
+    print("patched swift/lib/IRGen/GenEnum.cpp")
+
+# 0011, part two: the inline copy never filled the copy's explosion (the local-archetype path it
+# reuses left it empty), so a caller that took the copy read past its end and the compiler
+# crashed (tests/e2e/WideEnumCopies). A loadable enum's copy is its own values with the payload
+# retained, so the source values go on as the copy.
+s = open(GEN_ENUM).read()
+FORWARD = """          // libobjc-wasm: the copy is the same values, with the payload retained.
+          Explosion srcValues;
+          {
+            auto values = src.claim(getExplosionSize());
+            srcValues.add(values);
+            dest.add(values);
+          }
+"""
+if "libobjc-wasm: the copy is the same values" in s:
+    print("already forwarded the inline copies in swift/lib/IRGen/GenEnum.cpp")
+else:
+    single = """          EnumPayload payload;
+          llvm::Value *extraTag;
+          std::tie(payload, extraTag) =
+              getPayloadAndExtraTagFromExplosion(IGF, src);
+          llvm::BasicBlock *endBB =
+              testFixedEnumContainsPayload(IGF, payload, extraTag);
+
+          if (PayloadBitCount > 0) {
+            ConditionalDominanceScope condition(IGF);
+            Explosion payloadValue;
+            Explosion payloadCopy;
+"""
+    multi = """          auto parts = destructureAndTagLoadableEnum(IGF, src);
+
+          forNontrivialPayloads(
+              IGF, parts.tag,
+              [&](unsigned tagIndex, EnumImplStrategy::Element elt) {
+                auto &lti = cast<LoadableTypeInfo>(*elt.ti);
+                Explosion value;
+                projectPayloadValue(IGF, parts.payload, tagIndex, lti, value);
+
+                Explosion tmp;
+"""
+    for anchor in (single, multi):
+        if s.count(anchor) != 1:
+            sys.exit(f"swift/lib/IRGen/GenEnum.cpp: expected one inline copy anchor, found {s.count(anchor)}")
+    s = s.replace(single, FORWARD + single.replace("getPayloadAndExtraTagFromExplosion(IGF, src)", "getPayloadAndExtraTagFromExplosion(IGF, srcValues)"), 1)
+    s = s.replace(multi, FORWARD + multi.replace("destructureAndTagLoadableEnum(IGF, src)", "destructureAndTagLoadableEnum(IGF, srcValues)"), 1)
+    open(GEN_ENUM, "w").write(s)
+    print("forwarded the inline copies in swift/lib/IRGen/GenEnum.cpp")
+
 print("done")
