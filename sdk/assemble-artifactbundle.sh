@@ -69,6 +69,34 @@ cp "$OBJC_INSTALL/include/Block.h" "$T/WASI.sdk/include/"
 cp "$OBJC_INSTALL/lib/libobjc.a" "$WASI_LIB/"
 cp "$OBJC_INSTALL/lib/libobjc.a" "$T/WASI.sdk/lib/wasm32-wasip1/"
 
+# wasi-libc's emulated threads library, which the stock sysroot lacks: a C package that starts
+# threads builds with -D_WASI_EMULATED_PTHREAD and links -lwasi-emulated-pthread (IceCubes' and
+# EhPanda's). As wasi-libc's own, pthread_create reports EAGAIN, no thread being available on
+# wasip1, and the caller takes its single-threaded path; the other pthread calls are libc.a's.
+PTHREAD_LIB="$T/WASI.sdk/lib/wasm32-wasip1/libwasi-emulated-pthread.a"
+if [[ ! -f "$PTHREAD_LIB" ]]; then
+  E=$(mktemp -d)
+  cat > "$E/pthread-emulated.c" <<'C'
+#include <errno.h>
+#include <pthread.h>
+int pthread_create(pthread_t *restrict thread, const pthread_attr_t *restrict attr,
+                   void *(*start)(void *), void *restrict arg) {
+  (void)thread; (void)attr; (void)start; (void)arg;
+  return EAGAIN;
+}
+C
+  if "$STAGED/bin/llvm-nm" --defined-only "$T/WASI.sdk/lib/wasm32-wasip1/libc.a" 2>/dev/null | grep -q " T pthread_create$"; then
+    # libc.a has its own: an empty library, so the link finds the name and takes libc's.
+    "$STAGED/bin/llvm-ar" rcs "$PTHREAD_LIB"
+  else
+    "${CLANG:-$STAGED/bin/clang}" --target=wasm32-unknown-wasip1 --sysroot="$T/WASI.sdk" -D_WASI_EMULATED_PTHREAD -O2 \
+      -c "$E/pthread-emulated.c" -o "$E/pthread-emulated.o"
+    "$STAGED/bin/llvm-ar" rcs "$PTHREAD_LIB" "$E/pthread-emulated.o"
+  fi
+  ls -l "$PTHREAD_LIB"
+  rm -rf "$E"
+fi
+
 # libxml2 with the HTML parser in place of the stock sysroot's (same version, built without
 # HTML): headers in include/libxml, where their `#include <libxml/...>` lines resolve, and the
 # `libxml2` module over them. A static library, linked only into apps that import libxml2.

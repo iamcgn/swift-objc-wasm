@@ -11,6 +11,9 @@ source "$(dirname "$0")/common.sh"
 OUT=${OUT:-$HERE/build/linux}; mkdir -p "$OUT"
 [ -n "$(stock_bundle)" ] || { echo "install the stock ${TAG}_wasm SDK first"; exit 1; }
 WASI=$(stock_wasi)
+# The standard library's patches again, for a compiler tree from an earlier run (`compiler_run`)
+# made before the newest of them; an edit already in the tree is left as it is.
+python3 "$HERE/toolchain/apply-stdlib-patches.py" "$SWIFT_SOURCE"
 sdk() { # suffix, 1 for a 64-bit Int
   local name=${TAG}_wasm-objc$1 wide=$2 library=wasistdlib foundation=wasm32-unknown-wasip1
   export SWIFT_OBJC_WASM_RUNTIME="$HERE/runtime/build$1/install"

@@ -423,6 +423,61 @@ extern void objc_getAssociatedObject(void);
 #endif
 """, "libobjc-wasm: the runtime's own types, which WebAssembly checks."),
 ])
+# An NSError that is thrown as itself ("pure", not boxed) takes its Error and Hashable conformances
+# from the Foundation and ObjectiveC overlays, found by dlsym. WebAssembly has neither dlsym nor
+# those overlays, so the lookup came back empty and the conformance was garbage: `error._domain` on
+# a thrown NSError called through it and trapped (OldOS's keychain library). On wasm the error's
+# own class, the SDK's NSError or a subclass, carries both conformances.
+patch("swift/stdlib/public/runtime/ErrorObject.mm", [
+("""static const WitnessTable *getNSErrorConformanceToError() {
+""",
+"""static const WitnessTable *getNSErrorConformanceToError(const Metadata *type) {
+#if defined(__wasm__)
+  // libobjc-wasm: no dlsym and no Foundation overlay; the error's own class
+  // (the SDK's NSError or a subclass of it) conforms to Error.
+  if (auto witness = findErrorWitness(type))
+    return witness;
+#endif
+""", "libobjc-wasm: no dlsym and no Foundation overlay; the error's own class"),
+("""static const HashableWitnessTable *getNSErrorConformanceToHashable() {
+""",
+"""static const HashableWitnessTable *getNSErrorConformanceToHashable(const Metadata *type) {
+#if defined(__wasm__)
+  // libobjc-wasm: no dlsym and no ObjectiveC overlay conformance to look up.
+  return reinterpret_cast<const HashableWitnessTable *>(
+      swift_conformsToProtocolCommon(type, &HashableProtocolDescriptor));
+#endif
+""", "libobjc-wasm: no dlsym and no ObjectiveC overlay conformance to look up."),
+("""  if (isPureNSError()) {
+    return getNSErrorConformanceToError();
+  }
+  return errorConformance;""",
+"""  if (isPureNSError()) {
+    return getNSErrorConformanceToError(getType());
+  }
+  return errorConformance;""", "return getNSErrorConformanceToError(getType());"),
+("""  if (isPureNSError()) {
+    return getNSErrorMetadata();
+  }
+  if (auto type = hashableBaseType""",
+"""  if (isPureNSError()) {
+#if defined(__wasm__)
+    // libobjc-wasm: the SDK's NSError need not be the class named NSError.
+    return findHashableBaseType(getType());
+#else
+    return getNSErrorMetadata();
+#endif
+  }
+  if (auto type = hashableBaseType""", "libobjc-wasm: the SDK's NSError need not be the class named NSError."),
+("""  if (isPureNSError()) {
+    return getNSErrorConformanceToHashable();
+  }""",
+"""  if (isPureNSError()) {
+    return getNSErrorConformanceToHashable(getType());
+  }""", "return getNSErrorConformanceToHashable(getType());"),
+("""    out->errorConformance = getNSErrorConformanceToError();""",
+"""    out->errorConformance = getNSErrorConformanceToError(out->type);""", "getNSErrorConformanceToError(out->type);"),
+])
 # The core module's build doesn't track that header, so an existing build tree keeps its old
 # references: keep the core source that calls through it newer than the header.
 shim = os.path.join(root, "swift/stdlib/public/SwiftShims/swift/shims/ObjCShims.h")
